@@ -1,0 +1,177 @@
+// Прогон баланса: node tests/balance.js [боёв на стратегию] [уровни через запятую]
+// Боты играют по жёстким правилам и не заменяют живых игроков.
+//   stand: только ставит банки; open: ставит и вскрывает; raise: ставит и закатывает; smart: делает всё по ситуации
+//   cold: как smart, но забыл про печь. Все, кроме stand и cold, топят печь в метель
+//   mono: как smart, но ставит одни огурцы. Если он выигрывает, остальные банки не нужны
+//   bombs: как smart, но никогда не закатывает. Если он выигрывает, не нужна прокачка
+//   nolamp: как smart, но не трогает фонарь; noplug: как smart, но не затыкает норы; nocat: как smart, но забыл про кота
+// Четвёртым аргументом можно дать вещи из кладовой через запятую: node tests/balance.js 24 13 smart,mono garlic,press
+'use strict';
+const S = require('../site/sim.js');
+const { ROWS, COLS, CFG, idx } = S;
+const N = +process.argv[2] || 200, APM = 30;
+const has = (g, k) => CFG.levels[g.level].jars.includes(k);
+const each = (g, fn) => g.jars.forEach((j, i) => { if (j) fn(j, Math.floor(i / COLS), i % COLS); });
+
+function threatened(g, r, c, many = 2) {
+  let dirty = 0, foes = 0;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    if (r + a >= 0 && r + a < ROWS && c + b >= 0 && c + b < COLS && g.mold[idx(r + a, c + b)]) dirty++;
+  }
+  for (const f of g.foes) if (Math.abs(f.row - r) <= 1 && Math.abs(f.x - c - 0.5) <= 1.5) foes++;
+  return dirty >= 3 || foes >= many;
+}
+
+// Сорока уже ковыряет крышку где-то рядом: брызги её достанут
+const robbed = (g, r, c) => g.foes.some(f => f.kind === 'magpie' && !f.high && !f.away && Math.abs(f.row - r) <= 1 && Math.abs(f.x - c - 0.5) <= 1.5);
+
+// Полено: против метели и льда, а если дров много, то просто чтобы банки быстрее дозрели
+function tryStoke(g, policy) {
+  if (policy === 'stand' || policy === 'cold' || S.canStoke(g)) return false;
+  let exposed = 0, frozen = 0, fresh = 0;
+  each(g, (j, r, c) => { if (c >= S.coldFrom(g) && !S.warmed(g, r, c)) exposed++; if (j.ice > 0) frozen++; if (!S.ripe(j)) fresh++; });
+  const icy = g.foes.reduce((s, f) => s + (CFG.foes[f.kind].icy ? Math.min(f.hp, 144) : 0), 0);
+  const go = ((g.warn > 0 || g.storm > 0) && exposed >= 1) || frozen >= 2 || (g.logs >= 2 && (fresh >= 6 || icy >= 350)) || (g.logs >= 3 && fresh >= 3);
+  return go && !S.stoke(g);
+}
+
+// Вскрыть: заражённую почти до взрыва, прижатую врагами или просто ради соли
+function tryOpen(g, policy) {
+  if (policy === 'stand') return false;
+  let best = null;
+  each(g, (j, r, c) => {
+    if (S.canOpen(g, r, c)) return;
+    let want = j.rot > 0.6 ? 3 : 0;
+    if (policy === 'open' && S.ripe(j) && S.progress(j) >= 0.9) want = Math.max(want, 1);
+    // прокачанную банку, которую вот-вот сгрызут, вскрывают в последний момент
+    if (policy !== 'open' && j.lv > 1 && S.ripe(j) && j.hp < S.spec(j).hp * 0.45 && pressed(g, r, c)) want = Math.max(want, 4);
+    if ((policy === 'smart' || policy === 'cold' || policy === 'bombs') && j.lv === 1 && S.ripe(j)) {
+      if (threatened(g, r, c, policy === 'bombs' ? 2 : 3) || robbed(g, r, c) || (policy !== 'bombs' && pressed(g, r, c) && j.hp < S.spec(j).hp * 0.45)) want = Math.max(want, 2);
+      else if (policy === 'bombs' && S.progress(j) >= 0.85 && g.salt < 60) want = Math.max(want, 1);
+    }
+    if (want && (!best || want > best.want || (want === best.want && j.age > best.age))) best = { r, c, want, age: j.age };
+  });
+  return !!best && !S.open(g, best.r, best.c);
+}
+
+const load = (g, r) => g.foes.filter(f => f.row === r || (f.kind === 'yeti' && Math.abs(f.row - r) <= 1)).reduce((s, f) => s + Math.min(f.hp, 600), 0);
+
+// Врага, который уже грызёт банку, отбросит хлопок крышкой
+const pressed = (g, r, c) => g.foes.some(f => Math.abs(f.row - r) <= 1 && Math.abs(f.x - c - 0.5) <= 1.3 && !CFG.foes[f.kind].flies);
+
+function tryRaise(g, policy) {
+  if (policy === 'stand' || policy === 'open' || policy === 'bombs') return false;
+  let best = null;
+  each(g, (j, r, c) => {
+    const why = S.canRaise(g, r, c); if (why && why !== 'salt') return;
+    const base = { cuke: 5, cab: 2.5, horse: g.foes.some(f => f.kind === 'spiky' && f.row === r) ? 6 : 3, dill: g.foes.some(f => CFG.foes[f.kind].flies) ? 4 : 2, honey: 1.5, adj: 0 }[j.kind];
+    const v = base + Math.min(3, load(g, r) / 200) - j.lv * 0.5 + (pressed(g, r, c) ? 4 : 0); if (base && (!best || v > best.v)) best = { v, r, c };
+  });
+  return !!best && !S.raise(g, best.r, best.c);
+}
+
+// Против врага нужна своя банка: сначала она, потом всё остальное. Возвращает 'save', если соли пока не хватает
+const PLAN = { dill: [0, 3, 4], horse: [4, 3, 5], cab: [5, 6, 4] };
+function tryNeed(g) {
+  const list = S.needs(g).map(n => ({ ...n, row: n.kind === 'dill' ? (n.row < 2 ? 1 : n.row > 2 ? 3 : g.jars.some((j, i) => j && j.kind === 'dill' && i < 2 * COLS) ? 3 : 1) : n.row }));
+  // про мух и ежей вступление предупредило заранее: первый укроп и первый хрен стоят до гостей
+  const mix = CFG.levels[g.level].mix, total = k => g.jars.filter(j => j && j.kind === k).length;
+  if ((mix.bee || mix.ghost) && has(g, 'dill') && g.t > 8 && total('dill') < 2) for (const row of [1, 3]) if (!g.jars.some((j, i) => j && j.kind === 'dill' && Math.floor(i / COLS) === row)) list.push({ kind: 'dill', row, x: 9 });
+  for (const n of list) {
+    const c = PLAN[n.kind].find(c => c < n.x + 0.5 && !g.jars[idx(n.row, c)] && !g.mold[idx(n.row, c)]); if (c === undefined) continue;
+    const why = S.place(g, n.kind, n.row, c); if (!why) return 'yes'; if (why === 'salt') return 'save';
+  }
+  return '';
+}
+
+// Прижали зрелую банку: если есть соль, её закатывают. Хлопок отбросит врагов, и банка снова цела
+function trySave(g) {
+  let best = null;
+  each(g, (j, r, c) => { if (!S.canRaise(g, r, c) && pressed(g, r, c) && (!best || j.hp < best.hp)) best = { r, c, hp: j.hp }; });
+  return !!best && !S.raise(g, best.r, best.c);
+}
+
+function tryPlace(g, basic, only) {
+  const need = r => load(g, r) - 60 * g.jars.reduce((s, j, i) => s + (j && j.kind === 'cuke' && Math.floor(i / COLS) === r ? [1, 2, 4][j.lv - 1] : 0), 0);
+  const rows = [...Array(ROWS).keys()].map(r => [need(r), r]).sort((a, b) => b[0] - a[0]);
+  const total = k => g.jars.filter(j => j && j.kind === k).length;
+  const put = (kind, r, cols) => {
+    const c = cols.find(c => !g.jars[idx(r, c)] && !g.mold[idx(r, c)]);
+    return c === undefined ? 0 : S.place(g, kind, r, c) ? -1 : 1;
+  };
+  for (const [, r] of rows) {
+    const row = g.jars.slice(r * COLS, (r + 1) * COLS).filter(Boolean).map(j => j.kind), n = k => row.filter(x => x === k).length;
+    let kind = null, cols;
+    if (n('cuke') < (basic ? 1 : 2)) [kind, cols] = ['cuke', [1, 2, 0, 3]];
+    else if (basic) continue;
+    else if (!only && has(g, 'honey') && r % 2 && !n('honey') && total('honey') < 2 && g.t > 30) [kind, cols] = ['honey', [4, 5]];
+    else if (n('cuke') < 4) [kind, cols] = ['cuke', [2, 1, 3, 0]];
+    else continue;
+    const done = put(kind, r, cols);
+    if (done) return done > 0;
+  }
+  return false;
+}
+
+// Фонарь вешают туда, где под ним окажется больше всего врагов, по которым сейчас некому стрелять
+const homely = (g, f) => f.x < CFG.dark.stove || f.x >= CFG.dark.door;
+function tryLamp(g, policy) {
+  if (!g.lamp || policy === 'stand' || policy === 'nolamp') return false;
+  const value = (r, c) => g.foes.reduce((s, f) => s + (f.under || f.high > 0.15 || homely(g, f) || Math.abs(f.row - r) > 1 || Math.abs(f.x - c - 0.5) > 1.5 ? 0 : Math.min(f.hp, 400) * (1.4 - f.x / 12)), 0) - (g.foes.some(f => f.kind === 'ghost' && f.row === r && Math.abs(f.x - c - 0.5) < 1.6) ? 400 : 0);
+  let best = null; for (let r = 0; r < ROWS; r++) for (let c = 3; c < 8; c++) { const v = value(r, c); if (!best || v > best.v) best = { v, r, c }; }
+  if (g.lamp.out <= CFG.dark.relight && best.v < value(g.lamp.tr, g.lamp.tc) * 1.35 + 40) return false;
+  return !S.carry(g, best.r, best.c);
+}
+// Нору затыкают первой попавшейся банкой: лучше капустой
+function tryPlug(g, policy) {
+  if (policy === 'stand' || policy === 'noplug') return false;
+  const i = g.holes.findIndex(Boolean); if (i < 0) return false;
+  return !S.place(g, has(g, 'cab') ? 'cab' : 'cuke', Math.floor(i / COLS), i % COLS);
+}
+
+// Кота спускают на ряд, где он собьёт побольше: толпу, крота, сороку с добычей или того, кто уже у бочек. Об ежа он уколется
+function tryCat(g, policy) {
+  if (policy === 'stand' || policy === 'nocat' || S.canCat(g)) return false;
+  let best = null;
+  for (let r = 0; r < ROWS; r++) {
+    let v = 0;
+    for (const f of g.foes.filter(f => f.row === r && f.high !== undefined ? !(f.high > 0.15) : f.row === r).sort((a, b) => a.x - b.x)) {
+      if (f.kind === 'spiky') break; if (f.kind === 'ghost') continue;
+      v += f.kind === 'yeti' ? 60 : f.kind === 'mole' ? 260 : f.kind === 'magpie' ? (f.loot ? 300 : 120) : Math.min(f.hp, CFG.cat.hit) + (f.x < 2 ? 220 : 0);
+    }
+    if (!best || v > best.v) best = { v, r };
+  }
+  return best.v >= 260 && !S.cat(g, best.r);
+}
+
+function turn(g, policy) {
+  if (tryLamp(g, policy) || tryPlug(g, policy) || tryCat(g, policy)) return true; if (['nolamp', 'noplug', 'nocat'].includes(policy)) policy = 'smart';
+  const only = policy === 'mono';
+  if (tryStoke(g, policy) || (['smart', 'cold', 'mono', 'raise'].includes(policy) && trySave(g)) || tryOpen(g, only ? 'smart' : policy) || tryPlace(g, true, only)) return true;
+  const need = policy === 'stand' || only ? '' : tryNeed(g);
+  if (need) return need === 'yes';
+  return tryRaise(g, only ? 'smart' : policy) || tryPlace(g, false, only);
+}
+
+function play(policy, level, seed, kit) {
+  const g = S.create({ seed, level, kit });
+  let budget = 0, acts = 0;
+  while (g.status === 'play' && g.t < (CFG.levels[level].endless ? 3000 : 500)) {
+    S.step(g); g.events.length = 0;
+    budget = Math.min(4, budget + APM / 60 * S.STEP);
+    if (budget >= 1 && turn(g, policy)) { budget--; acts++; }
+  }
+  return { win: g.status === 'won', barrel: g.barrel, apm: acts / g.t * 60, t: g.t, raised: g.stats.raised, opened: g.stats.opened, burst: g.stats.burst, top: g.jars.filter(j => j && j.lv === 3).length, lids: S.lids(g), stats: g.stats, night: g.night };
+}
+
+module.exports = { turn, play };
+const KIT = process.argv[5] ? process.argv[5].split(',') : [];
+if (require.main === module) {
+  const only = process.argv[3] === undefined ? Object.keys(CFG.levels) : process.argv[3].split(',');
+  for (const level of only) for (const policy of (process.argv[4] || 'stand,open,raise,smart,mono,bombs,cold').split(',').filter(p => p !== 'cold' || CFG.levels[level].logs !== undefined)) {
+    const L = Array.from({ length: N }, (_, i) => play(policy, +level, i + 1, KIT));
+    const avg = f => L.reduce((s, x) => s + f(x), 0) / N;
+    console.log(`${+level + 1} ${CFG.levels[level].name}`.padEnd(20), policy.padEnd(6), `побед ${(avg(x => +x.win) * 100).toFixed(0)}%`.padEnd(11),
+      `бочек ${avg(x => x.barrel).toFixed(1)}`, `дейст/мин ${avg(x => x.apm).toFixed(0)}`.padEnd(13), `${avg(x => x.t).toFixed(0)} с`, `закатано ${avg(x => x.raised).toFixed(1)}`, `вскрыто ${avg(x => x.opened).toFixed(1)}`, `лопнуло ${avg(x => x.burst).toFixed(1)}`, `засолено ${avg(x => x.stats.salted).toFixed(1)}`, `топил ${avg(x => x.stats.stoked).toFixed(1)}`, `замёрзло ${avg(x => x.stats.frozen).toFixed(1)}`, `украдено ${avg(x => x.stats.stolen).toFixed(1)}`, CFG.levels[level].endless ? `ночей ${avg(x => x.night).toFixed(1)}` : '', CFG.levels[level].dark || CFG.levels[level].dusk ? `под фонарём ${avg(x => x.stats.lamplit).toFixed(1)}, гас ${avg(x => x.stats.blown).toFixed(1)}` : '', CFG.levels[level].cat ? `кот ${avg(x => x.stats.runs).toFixed(1)}, за раз ${avg(x => x.stats.paw).toFixed(1)}` : '', CFG.levels[level].mix.mole ? `заткнул ${avg(x => x.stats.plugged).toFixed(1)}, вылезло ${avg(x => x.stats.crawled).toFixed(1)}` : '', `крышки ${[0, 1, 2].map(i => (avg(x => +x.lids[i]) * 100).toFixed(0)).join('/')}`);
+  }
+}
