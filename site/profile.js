@@ -65,7 +65,7 @@
     }
   }
   // Сколько набрано по заказу вместе с текущим боем
-  const got = (q, stats) => (ORDERS[q.k].top ? Math.max(q.have, stats[q.k] || 0) : q.have + (stats[q.k] || 0));
+  const got = (q, g) => { const n = (g.stats[q.k] || 0) - (g.lent?.[q.k] || 0); return ORDERS[q.k].top ? Math.max(q.have, n) : q.have + n; };
 
   // Рецепты новых банок, открытые за выполненные заказы
   const known = (p, CFG) => Object.keys(CFG.jars).filter(k => CFG.jars[k].after <= p.orders.done);
@@ -130,7 +130,7 @@
   // Очки идут в копилку даже за проигрыш, а рекорд сцены ставит только выигранный бой; в долгой зиме любой
   function add(p, g, S) {
     const lv = S.CFG.levels[g.level], q = S.points(g), won = g.status === 'won', D = S.CFG.day, day = g.day, had = day ? (p.day.on === day ? p.day.best : 0) : p.best[lv.id] || 0, was = rank(p.points);
-    const orders = p.orders.list.map(o => ({ ...o, was: o.have, now: Math.min(o.n, got(o, g.stats)) })), ready = orders.filter(o => o.now >= o.n); q.orders = ready.reduce((s, o) => s + o.pay, 0); q.day = 0;
+    const orders = p.orders.list.map(o => ({ ...o, was: o.have, now: Math.min(o.n, got(o, g)) })), ready = orders.filter(o => o.now >= o.n); q.orders = ready.reduce((s, o) => s + o.pay, 0); q.day = 0;
     const knew = known(p, S.CFG);
     if (day && won && p.day.won < day) { p.day.run = run(p, day) + 1; p.day.won = day; p.day.most = Math.max(p.day.most, p.day.run); q.day = D.prize + D.more * Math.min(D.most, p.day.run - 1); }
     const all = [...Object.keys(S.CFG.foes), ...Object.keys(S.CFG.jars)], open = all.filter(k => noted(p, k, S.CFG));

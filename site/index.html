@@ -2,7 +2,7 @@
 <html lang="ru" data-build="">
 <head>
 <meta charset="utf-8">
-<title>Рассол 0.4 · Ядрёный рассол</title>
+<title>Рассол 0.5 · Ещё одна ночь</title>
 <meta name="description" content="Погреб под землёй, заснеженный двор над ним, и к бочкам лезут гости. Расставляй живые банки, закатывай их до короны или вскрывай врагам под нос.">
 <meta property="og:type" content="website"><meta property="og:locale" content="ru_RU"><meta property="og:url" content="https://divezh.github.io/rassol/">
 <meta property="og:title" content="Рассол: защита погреба"><meta property="og:description" content="Погреб под землёй, заснеженный двор над ним, и к бочкам лезут гости. Расставляй живые банки, закатывай их до короны или вскрывай врагам под нос.">
@@ -84,6 +84,8 @@ header>*{pointer-events:auto;flex:none}
 #pop button:hover{transform:translateY(-2px)}#pop button[aria-disabled=true]{filter:saturate(.35);opacity:.72;transform:none}#pop button.salt em{color:#c0200c}#pop #raise:not([aria-disabled=true]){box-shadow:inset 0 0 0 2px #e9a92f,0 0 12px #f2a33a99}
 .fly{position:absolute;font:30px/1 var(--hand);color:#fff3d2;text-shadow:0 0 3px #2b1a12,0 2px 0 #2b1a12,0 0 12px #000;transform:translate(-50%,-50%);animation:up 1.1s ease-out forwards;pointer-events:none}
 .fly.times{margin:-34px 0 0 14px;font-size:30px}.fly.x3{color:#ffb63a}.fly.x4{color:#ff8f3a;font-size:36px}.fly.x5{color:#ff5f3a;font-size:42px}
+.fly.brew{font-size:32px;color:#ffe08a;white-space:nowrap;animation:brewed 3.2s ease-out forwards}@keyframes brewed{0%{opacity:0;transform:translate(-50%,-20%) scale(.7)}10%,78%{opacity:1;transform:translate(-50%,-90%)}100%{opacity:0;transform:translate(-50%,-130%)}}
+.prizes .gold{color:#ffd27a}.soft{margin:4px 0;padding:7px 16px 9px;border-radius:8px;background:#0005;box-shadow:inset 0 0 0 1px #f2a33a99;color:#ffe3ad;font:19px/1 var(--hand)}.soft:hover{background:#ffffff18}.prizes .swap{display:grid;grid-template-columns:repeat(auto-fill,56px);gap:7px}.prizes .swap button{height:56px}.prizes .swap button:hover{transform:translateY(-3px)}.prizes .swap img{inset:5px;width:46px;height:46px;margin:0}@media(max-width:520px){.fly.brew{font-size:26px}}
 .fly.loss{color:#ff8f6a}.fly.salt{font-size:23px;color:#e4f3ff;padding-left:22px;background:url(assets/ui/salt.webp) left center/20px auto no-repeat}
 @keyframes up{to{transform:translate(-50%,-190%);opacity:0}}
 /* полка с рецептами */

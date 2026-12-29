@@ -319,5 +319,12 @@ const o=m('norm');delete o.mode;delete o.beat;delete o.made;S.place(o,'cuke',2,2
   j.ice=1;ok('замороженную банку не предлагают',!S.opening(g));j.ice=0;
   S.open(g,2,2);put(g,'cuke',2,3);ok('после первого вскрытия подсказка молчит',!S.opening(g));
 }
+// 0.5: банка на пробу
+{const m=x=>S.create({seed:3,level:at('open'),loan:'mush',...x}),g=m();g.salt=900;ok('пробная банка есть в наборе один раз',g.deck.join()==='cuke,mush'&&m({deck:['cuke','mush']}).deck.join()==='cuke,mush'&&m({loan:'чушь'}).loan===undefined);
+ok('ставится и закатывается',S.place(g,'mush',2,2)===''&&S.place(g,'cuke',1,2)==='');g.jars[idx(2,2)].age=99;ok('грузди закатали',S.raise(g,2,2)==='');g.jars[idx(2,2)].age=99;S.open(g,2,2);
+const p=P.clean({v:3},CFG);p.orders.list=['raised','opened','salted'].map(k=>({k,n:12,have:0,pay:100}));g.stats.raised=3;P.add(p,g,S);
+ok('пробная банка не двигает заказы и альбом',p.orders.list[0].have===2&&p.orders.list[1].have===0&&!p.made.mush&&p.made.cuke===1,JSON.stringify([p.orders.list.map(o=>o.have),p.made]));
+const h=S.restore(JSON.parse(JSON.stringify(m())));S.place(h,'mush',2,2);ok('проба переживает сохранение',h.loan==='mush'&&h.stats.placed===1&&!h.made.mush);
+const t=m();put(t,'mush',2,2);foe(t,'spore',2,3).hp=5;ok('подсказка не зовёт вскрывать пробные грузди',!S.opening(t));put(t,'cuke',1,2);const q=S.opening(t);ok('подсказка знает клетку и радиус',q&&q.r===1&&q.c===2&&q.reach===CFG.open.reach[0])}
 console.log(bad?`ИТОГ: ${bad} провалов`:'ИТОГ: все правила на месте');
 if(bad)process.exitCode=1; // чтобы упавшая проверка остановила выкладку

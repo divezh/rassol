@@ -80,7 +80,7 @@ const MONTHS = ['января', 'февраля', 'марта', 'апреля', 
 const GOALS = ['Переживи ночь', 'Сбереги все пять бочек']; // третья крышка за бабушкино задание, оно у каждой ночи своё
 const LEVEL = ['', 'первый уровень', 'второй уровень', 'третий уровень'];
 
-let view = null, pics = {}, g = S.create({ level: 0 }), mode = 'load', pick = 'cuke', jarPick = 'cuke', dragging = null, acc = 0, last = 0, hover = null, picked = null, slow = 1, cutTimer = 0, keys = false, hinted = {}, shown = {};
+let view = null, pics = {}, g = S.create({ level: 0 }), mode = 'load', pick = 'cuke', jarPick = 'cuke', dragging = null, acc = 0, last = 0, hover = null, picked = null, slow = 1, cutTimer = 0, keys = false, hinted = {}, shown = {}, lull = null, brew = null; // lull: замедление у первого удачного вскрытия, brew: его итог
 // Профиль: имя, портрет, очки и рекорды, а ещё крышки по имени сцены (1 снята, 2 бочки целы, 4 задание выполнено) и вещи из кладовой
 let saved = P.clean(null, CFG);
 try {
@@ -211,7 +211,7 @@ function score(now) {
 
 let toastTimer = 0;
 function toast(text, cls = '', ms = 3200) { const t = $('toast'); t.textContent = text; t.className = 'on ' + cls; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = cls; }, ms); }
-function fly(r, x, text, look = '') { const [px, py] = view.project(r, x), e = document.createElement('div'); e.className = 'fly ' + look; e.textContent = text; e.style.left = px + 'px'; e.style.top = py + 'px'; $('flies').append(e); setTimeout(() => e.remove(), 1100); }
+function fly(r, x, text, look = '', ms = 1100) { const [px, py] = view.project(r, x), e = document.createElement('div'); e.className = 'fly ' + look; e.textContent = text; e.style.left = (look === 'brew' ? Math.max(150, Math.min(innerWidth - 150, px)) : px) + 'px'; e.style.top = py + 'px'; $('flies').append(e); setTimeout(() => e.remove(), ms); }
 
 const tip = (text, ms) => { if (opts.hints) toast(text, '', ms); }; // совет: его можно выключить в настройках
 
@@ -224,7 +224,8 @@ const LOUD = new Set(['burst', 'boss', 'leak', 'eaten', 'crushed', 'theft', 'bro
 function react(e) {
   SFX[e.type]?.(e); view.react(e, g); if (music && LOUD.has(e.type)) music.dip();
   if (e.type === 'wave') { pressed = 2; hotTill = performance.now() / 1000 + 12; }
-  if (e.type === 'open') fly(e.r, e.c + 0.5, '+' + e.salt);
+  if (e.type === 'open') { fly(e.r, e.c + 0.5, '+' + e.salt); lull = null; if (!hinted.brew && !saved.sum.salted) brew = { r: e.r, c: e.c, salt: e.salt, n: 0, till: g.t + 6 }; }
+  if (e.type === 'salted' && brew && Math.abs(e.r - brew.r) < 2.5 && Math.abs(e.x - brew.c - 0.5) < 3) { brew.n++; brew.salt += e.salt; brew.till = Math.min(brew.till, g.t + 1.4); }
   if (e.type === 'pair') { fly(e.r,e.c+0.5,'Пара!', 'times'); tip(CFG.pairs.find(([a]) => a === e.kind)[2], 3200); }
   if (e.type === 'raise') { fly(e.r, e.c + 0.5, e.lv === 3 ? 'Корона!' : 'Закатана!'); hinted.raise = 1; }
   const once = (key, text, ms) => { if (!hinted[key]) { hinted[key] = 1; tip(text, ms); return true; } };
@@ -285,7 +286,7 @@ function advise() {
 }
 // Заказ выполнен прямо в бою: радуемся сразу, а очки запишутся после боя
 let rung = new Set();
-function ring() { for (const o of saved.orders.list) if (!rung.has(o.k) && P.got(o, g.stats) >= o.n) { rung.add(o.k); SFX.order(); toast(`Заказ готов: ${P.ORDERS[o.k].text.toLowerCase()}: ${o.n}. После боя +${o.pay} очков`, '', 3600); } }
+function ring() { for (const o of saved.orders.list) if (!rung.has(o.k) && P.got(o, g) >= o.n) { rung.add(o.k); SFX.order(); toast(`Заказ готов: ${P.ORDERS[o.k].text.toLowerCase()}: ${o.n}. После боя +${o.pay} очков`, '', 3600); } }
 function hud() {
   advise(); if (mode === 'play') ring();
   const lv = CFG.levels[g.level]; put('salt', Math.floor(g.salt)); put('barrel', g.barrel);
@@ -519,7 +520,7 @@ function report(q) {
     <p class="fine">Время боя ${Math.floor(g.t/60)} мин ${Math.floor(g.t%60)} с · Поставлено ${s.placed} · Сгрызли ${s.eaten} · Замёрзло ${s.frozen}</p>`;
 }
 function retry() {
-  g = S.create({ seed: g.seed, level: g.level, mode: g.mode, kit: g.kit, home: g.home, deck: g.deck });
+  g = S.create({ seed: g.seed, level: g.level, mode: g.mode, kit: g.kit, home: g.home, deck: g.deck, loan: g.loan });
   view.reset(); cards(); choose(g.deck[0]); hover = null; start();
 }
 
@@ -633,7 +634,7 @@ function profile() {
     <h3>Где хранится профиль</h3><section id="keep">${keep()}</section><p id="kept" class="fine" role="status"></p>
     <section id="move" hidden><h3>Перенос профиля</h3><p>Скопируй код, открой игру на другом устройстве, вставь его в это же поле и нажми «Загрузить». При загрузке ничего не теряется: из двух профилей берутся лучшие результаты.</p>
       <textarea id="code" rows="3" spellcheck="false" autocomplete="off" aria-label="Код профиля"></textarea><div class="pairbtn"><button id="copy">Скопировать</button><button id="paste">Загрузить</button></div><p id="moved" role="status"></p></section>
-    <div class="go"><button class="main" id="tomenu">В меню</button><button id="tomove">Перенести</button></div><p class="fine">0.4 · Ядрёный рассол${build ? ` · Сборка ${build}` : ''}</p>`);
+    <div class="go"><button class="main" id="tomenu">В меню</button><button id="tomove">Перенести</button></div><p class="fine">0.5 · Ещё одна ночь${build ? ` · Сборка ${build}` : ''}</p>`);
   $('name').value = saved.name;
 }
 function takeFace(k) {
@@ -656,8 +657,23 @@ function scored(q) {
   const parts = [['враги', q.foes], ['цепочки', q.volley], ['целые бочки', q.kegs], ['задание', q.task], ['ночи', q.nights]].filter(([, n]) => n).map(([name, n]) => `${name} ${num(n)}`).join(', '), up = q.now.i > q.was.i, open = up ? P.RANKS.slice(q.was.i + 1, q.now.i + 1).flatMap(r => r.faces) : [];
   const record = q.top ? (q.had ? `<strong>Новый рекорд!</strong> Прошлый был ${num(q.had)}.` : g.day ? '' : '<strong>Первый рекорд этой ночи.</strong>') : q.had ? `Рекорд ${g.day ? 'дня' : 'ночи'}: ${num(q.had)}.` : '';
   return `<div class="scored"><p class="sum"><b id="sum">${num(q.sum)}</b> очков</p><p>${parts ? parts[0].toUpperCase() + parts.slice(1) + '. ' : ''}${q.k !== 1 ? `${CFG.modes[g.mode].name}: ×${num(q.k)}. ` : ''}${record}</p>${q.day ? `<p class="streak"><strong>+${num(q.day)}</strong> за вызов дня. Дней подряд: ${saved.day.run}.</p>` : ''}
-    ${q.newNotes.length ? `<div class="pair gift">${q.newNotes.map(k => row(pics[k], `Новая заметка: ${(CFG.jars[k] || CFG.foes[k]).name}`, [NOTES[k], `<i class="gold">+${P.ALBUM.pay} очков</i>`])).join('')}</div>` : ''}<ul class="orders" aria-label="Заказы">${q.list.map(o => order(o, true)).join('')}</ul>${q.recipes.length ? `<div class="pair gift">${q.recipes.map(k => row(pics[k], `Новый рецепт: ${CFG.jars[k].name}`, [ABOUT[k].up[0]])).join('')}</div>` : ''}
+    ${q.newNotes.length ? `<div class="pair gift">${q.newNotes.map(k => row(pics[k], `Новая заметка: ${(CFG.jars[k] || CFG.foes[k]).name}`, [NOTES[k], `<i class="gold">+${P.ALBUM.pay} очков</i>`])).join('')}</div>` : ''}<ul class="orders" aria-label="Заказы">${q.list.map(o => order(o, true)).join('')}</ul>${q.recipes.length ? `<div class="pair gift prizes">${q.recipes.map(k => prize(k)).join('')}</div>` : ''}
     <div class="rank"><img src="${pics[up ? open[0] : saved.face]}" alt=""><div><b>${up ? `Новое звание: ${q.now.name}` : q.now.name}</b>${bar(up ? 0 : q.was.part)}<small>${ahead(q.now)}${open.length ? `. ${open.length > 1 ? 'Открыты портреты' : 'Открыт портрет'}: ${open.map(faceName).join(', ').toLowerCase()}` : ''}</small></div></div></div>`;
+}
+// Новый рецепт: когда он поедет в бой, с кем дружит и кого ради него оставить дома
+const upcoming = () => (g.day || CFG.levels[g.level].endless ? (i => (i < 0 ? levelOf('long') : i))(CFG.levels.findIndex((l, i) => !mask(i) && !l.endless)) : g.status === 'won' ? nextLevel() : g.level);
+const nightName = i => `«${CFG.levels[i].name}»`;
+function prize(k, swap) {
+  const next = upcoming(), at = Math.max(next, CFG.deck.from), deck = deckFor(at), pair = CFG.pairs.filter(([a, b]) => a === k || b === k).map(([a, b, text]) => `<p><strong>Пара · ${CFG.jars[a === k ? b : a].name}.</strong> ${text}</p>`).join('');
+  const when = deck.includes(k) ? `<p class="gold">${at > next ? `Возьмёшь с собой с ночи ${nightName(at)}, раньше новые рецепты не берут.` : `Уже на полке. Следующая ночь: ${nightName(at)}.`}</p>`
+    : swap ? `<p>Мест шесть. Кого оставить дома?</p><div class="things swap">${deck.map(q => `<button data-swap="${k}" data-out="${q}" aria-label="Оставить дома: ${CFG.jars[q].name}"><img src="${pics[q]}" alt=""></button>`).join('')}</div><button class="soft" data-keep="${k}">Не менять</button>`
+      : `<button class="soft" data-ask="${k}">Взять в ${at > next ? `ночь ${nightName(at)}` : 'следующую ночь'}</button>`;
+  return `<div id="prize-${k}"><img src="${pics[k]}" alt=""><span><b>Новый рецепт: ${CFG.jars[k].name}</b><p>${ABOUT[k].up[0]}</p>${pair}${when}</span></div>`;
+}
+function reprize(k, swap) { $('prize-' + k).outerHTML = prize(k, swap); $('prize-' + k).querySelector('button')?.focus({ preventScroll: true }); }
+function swapIn(k, out) {
+  const at = Math.max(upcoming(), CFG.deck.from), all = poolFor(at); saved.deck = [...deckFor(at).map(q => (q === out ? k : q)), ...saved.deck.filter(q => !all.includes(q))]; store();
+  for (const e of $('sheet').querySelectorAll('[id^=prize-]')) reprize(e.id.slice(6));
 }
 // Счётчик докручивается, полоска звания доезжает до нового места
 function roll(q) {
@@ -689,7 +705,9 @@ function takeThing(k) {
 // Набор банок на бой. Прошлый выбор помнится, а пустые места добираются сами
 const poolFor = level => S.pool(level, P.known(saved, CFG));
 function deckFor(level) { const all = poolFor(level); if (all.length <= CFG.deck.slots) return all; const mine = [...saved.deck.filter(k => all.includes(k)), ...all.filter(k => !saved.deck.includes(k))].slice(0, CFG.deck.slots); return all.filter(k => mine.includes(k)); }
-const deal = (level, seed = Math.floor(Math.random() * 1e9), deck = deckFor(level)) => { g = S.create({ seed, level, kit: kitFor(level), deck, home: saved.home, mode: opts.mode }); };
+// Во второй ночи бабушка одалживает грузди, пока ночь не пройдена и свой рецепт не открыт
+const TASTE = 'mush', loanFor = level => (CFG.levels[level].id === 'open' && !(mask(level) & 1) && !P.known(saved, CFG).includes(TASTE) ? TASTE : '');
+const deal = (level, seed = Math.floor(Math.random() * 1e9), deck = deckFor(level)) => { g = S.create({ seed, level, kit: kitFor(level), deck, home: saved.home, mode: opts.mode, loan: loanFor(level) }); };
 // Сложность выбирается перед боем и помнится
 const modes = () => `<div class="modes" role="group" aria-label="Сложность">${Object.entries(CFG.modes).map(([k, q]) => `<button data-mode="${k}" aria-pressed="${g.mode === k}">${q.name}</button>`).join('')}</div><p>${MODES[g.mode]}</p>`;
 function takeMode(k) { opts.mode = k; apply(); deal(g.level, g.seed, g.deck); $('mode').innerHTML = modes(); $('mode').querySelector(`[data-mode=${k}]`).focus({ preventScroll: true }); }
@@ -735,11 +753,11 @@ function brief(level) {
   }[lv.id] || [];
   const foe = lv.foe || (level === 0 && 'spore'), bad = foe && row(pics[foe], CFG.foes[foe].name, [FOES[foe]]);
   const goals = `<ul class="goals">${(lv.endless ? lv.goals.map(n => `Продержись ${n} ночей`) : [...GOALS, lv.task.text]).map((text, i) => `<li class="${mask(level) >> i & 1 ? 'on' : ''}"><u></u>${text}</li>`).join('')}</ul>`;
-  show(`<div class="cloth"></div><h2><small>${lv.endless ? 'Зима без конца' : nightOf(level)}${saved.best[lv.id] ? `, рекорд ${num(saved.best[lv.id])}` : ''}</small>${lv.name}</h2><div class="pair">${[jar, ...news, bad].filter(Boolean).join('')}</div>${goals}${lv.endless ? '' : `<section id="mode">${modes()}</section>`}<section id="rack" class="shelf">${rack()}</section><section id="shelf" class="shelf">${shelf()}</section>${warning()}<div class="go"><button class="main" id="start">${lv.yard ? 'Во двор!' : 'В погреб!'}</button><button id="tomenu">В меню</button></div>`);
+  show(`<div class="cloth"></div><h2><small>${lv.endless ? 'Зима без конца' : nightOf(level)}${saved.best[lv.id] ? `, рекорд ${num(saved.best[lv.id])}` : ''}</small>${lv.name}</h2><div class="pair">${[jar, ...news, bad, g.loan && row(pics[g.loan], `${CFG.jars[g.loan].name} на пробу`, [`Бабушка одолжила на одну ночь. ${ABOUT[g.loan].up[0]} Закатай пораньше, и соли хватит на лишний огурец.`])].filter(Boolean).join('')}</div>${goals}${lv.endless ? '' : `<section id="mode">${modes()}</section>`}<section id="rack" class="shelf">${rack()}</section><section id="shelf" class="shelf">${shelf()}</section>${warning()}<div class="go"><button class="main" id="start">${lv.yard ? 'Во двор!' : 'В погреб!'}</button><button id="tomenu">В меню</button></div>`);
 }
 function start() {
   wake(); if (!g.trial) drop(); pressed = hotTill = 0;
-  SFX.lid(); mode = 'play'; acc = 0; rung = new Set(); view.intro(); $('panel').hidden = true; $('pause').setAttribute('aria-pressed', false); cv.focus({ preventScroll: true });
+  SFX.lid(); mode = 'play'; acc = 0; lull = brew = null; hinted.opening = hinted.brew = 0; rung = new Set(); view.intro(); $('panel').hidden = true; $('pause').setAttribute('aria-pressed', false); cv.focus({ preventScroll: true });
   scene(2900);
   if (g.trial) tip('Начни с помидоров и лука в третьем ряду.', 4600);
   if (g.level === 0 && !g.day) tip('Выбери клетку слева и поставь огурец. Враги придут справа.', 5000);
@@ -767,7 +785,7 @@ function finish() {
   const won = g.status === 'won', last = lv.id === 'boss' || lv.id === 'kara', got = S.lids(g), had = total(), q = P.add(saved, g, S); store();
   show(`<div class="cloth"></div><h2><small>${g.day ? 'Вызов дня' : nightOf(g.level)}. ${lv.name} · ${CFG.modes[g.mode || 'norm'].name}</small>${won ? (last && !g.day ? lv.yard ? 'Карачун отступил!' : 'Отбились! Зима отступила' : `Отбились${saved.name ? ', ' + esc(saved.name) : ''}!`) : lv.yard ? 'Двор не удержали' : 'Погреб не удержали'}</h2>${won || g.lastLeak ? '' : '<p>Все бочки разбиты. Закатывай стрелков пораньше, а банку, которую вот-вот сгрызут, вскрывай прямо под носом у врага.</p>'}
     ${won ? `<ul class="goals big">${['Ночь позади', `Бочек уцелело: ${g.barrel}\u00a0из\u00a0${CFG.barrel}`, lv.task.text + ' · ' + progressText()].map((text, i) => `<li class="${got[i] ? 'on' : ''}" style="--n:${i}"><u></u>${text}</li>`).join('')}</ul>` : ''}
-    ${report(q)}${scored(q)}${facts()}${gift(had)}
+    ${report(q)}${scored(q)}${facts()}${g.loan && CFG.jars[g.loan].after > saved.orders.done ? `<p class="fine">${CFG.jars[g.loan].name} вернулись к бабушке. До своего рецепта ещё заказов: ${CFG.jars[g.loan].after - saved.orders.done}.</p>` : ''}${gift(had)}
     <div class="go">${won && !g.day ? nextButton() : ''}<button ${won && !g.day ? '' : 'class="main"'} id="again">${g.day ? 'Ещё раз' : 'Новый расклад'}</button>${g.day ? '' : '<button id="retry">Тот же расклад</button>'}${mend()}<button id="tomenu">В меню</button></div>`); roll(q);
 }
 function facts() { const s = g.stats; return `<dl>${[['Врагов побито', s.killed], ['Из них засолено', s.salted], ['Лучшая серия засола', s.series], ['Цепочка вскрытий', s.volley || 0], ['Закатано и вскрыто', `${s.raised} / ${s.opened}`]].map(r => `<div><dd>${r[1]}</dd><dt>${r[0]}</dt></div>`).join('')}</dl>`; }
@@ -828,7 +846,7 @@ function hold(left = false) {
 const drop = () => { try { localStorage.removeItem(FIGHT); } catch { /* без сохранений */ } };
 function halted() { try { const q = JSON.parse(localStorage.getItem(FIGHT)); return q?.g?.v === S.VERSION && q.g.status === 'play' && CFG.levels[q.g.level] && Array.isArray(q.g.jars) ? q : null; } catch { return null; } }
 const place = q => (q.day ? 'Вызов дня' : CFG.levels[q.level].name) + (q.night ? `, ночь ${q.night}` : '');
-function goon(q = halted()) { if (!q) return menu(); g = S.restore(q.g); hinted = q.hinted || {}; rung = new Set(q.rung || []); view.reset(); cards(); choose(g.deck[0]); mode = 'play'; pause(true); }
+function goon(q = halted()) { if (!q) return menu(); g = S.restore(q.g); hinted = q.hinted || {}; lull = brew = null; rung = new Set(q.rung || []); view.reset(); cards(); choose(g.deck[0]); mode = 'play'; pause(true); }
 const leave = () => { hold(true); menu(); };
 const warning = () => { const q = halted(); return q ? `<p class="fine">Незаконченный бой пропадёт: ${place(q.g)}.</p>` : ''; };
 
@@ -880,7 +898,7 @@ $('sheet').addEventListener('click', e => {
   if (b.id === 'album') return book();
   if (b.id === 'medals') return book('stamps', saved.stamp);
   if (b.id === 'retry') return retry();
-  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.wing) wing(b.dataset.wing); else if (b.dataset.mode) takeMode(b.dataset.mode); else if (b.dataset.build) construct(b.dataset.build); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.jar) takeJar(b.dataset.jar); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ settings, done, reset, wipeask: () => wiping(true), nowipe: () => wiping(), wipeout, unwipe, start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), safe, fileup, filenew: () => toFile(save.create), fileopen: () => toFile(save.open), fileallow: () => toFile(save.allow), filedown: () => save.download(), tomenu: leave, goon: () => goon(), works, unbuild, next: () => brief(nextLevel()), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
+  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.wing) wing(b.dataset.wing); else if (b.dataset.mode) takeMode(b.dataset.mode); else if (b.dataset.ask) reprize(b.dataset.ask, true); else if (b.dataset.keep) reprize(b.dataset.keep); else if (b.dataset.swap) swapIn(b.dataset.swap, b.dataset.out); else if (b.dataset.build) construct(b.dataset.build); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.jar) takeJar(b.dataset.jar); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ settings, done, reset, wipeask: () => wiping(true), nowipe: () => wiping(), wipeout, unwipe, start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), safe, fileup, filenew: () => toFile(save.create), fileopen: () => toFile(save.open), fileallow: () => toFile(save.allow), filedown: () => save.download(), tomenu: leave, goon: () => goon(), works, unbuild, next: () => brief(nextLevel()), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
 });
 for (const type of ['pointerover', 'focusin']) $('sheet').addEventListener(type, e => { const k = e.target.closest('button')?.dataset.thing; if (k && (type === 'focusin' || e.pointerType === 'mouse')) $('thing').innerHTML = thingText(g.kit, k); const j = e.target.closest('button')?.dataset.jar; if (j && (type === 'focusin' || e.pointerType === 'mouse')) $('jartext').innerHTML = rackText(j); });
 $('sheet').addEventListener('input', e => { if (e.target.id === 'name') { saved.name = P.tidy(e.target.value); store(); } });
@@ -929,6 +947,8 @@ addEventListener('pagehide', () => hold());
 
 function advance(dt) {
   dt *= slow;
+  // Пока игрок решается вскрыть первую банку, бой идёт медленно, но не дольше шести секунд
+  if (lull) { lull.t += dt; const mine = picked?.id === lull.id; if (lull.t > (mine ? 6 : 2.8) || !g.jars.some(j => j?.id === lull.id)) lull = null; else dt *= 0.3; }
   acc += dt * opts.speed; while (acc >= S.STEP) { acc -= S.STEP; S.step(g); }
   for (const e of g.events.splice(0)) react(e);
   if (g.offer) return offer();
@@ -936,11 +956,12 @@ function advance(dt) {
   if (opts.hints && !hinted.opening && !saved.sum.opened) {
     const chance = S.opening(g);
     if (chance) {
-      hinted.opening = true;
-      view.react({type:'opening',id:chance.id},g);
+      hinted.opening = true; lull = { id: chance.id, t: 0 };
+      view.react({ type: 'opening', ...chance }, g);
       tip((chance.n > 1 ? 'Гости сбились в кучу! ' : 'Гость ослаб! ') + 'Нажми на банку в рыжем кольце и выбери «Вскрыть».', 4200);
     }
   }
+  if (brew && g.t > brew.till) { if (brew.n) { hinted.brew = 1; fly(brew.r, brew.c + 0.5, `Засолено ${brew.n} · +${brew.salt} соли`, 'brew', 3200); } brew = null; }
   if (!hinted.ripe && g.level === 0 && g.jars.some(j => j && S.stage(j) === 'ripe')) { hinted.ripe = 1; tip('Кольцо пожелтело: банка созрела. Нажми на неё и выбери, закатать или вскрыть.', 7000); }
 }
 function frame(now) {

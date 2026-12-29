@@ -359,10 +359,11 @@
     emit(g, 'take', { k }); return '';
   }
 
-  function create({ seed = 1, level = 0, kit = [], day = '', deck = null, twist = [], tricks = {}, home: built = {}, mode = 'norm' } = {}) {
+  function create({ seed = 1, level = 0, kit = [], day = '', deck = null, twist = [], tricks = {}, home: built = {}, mode = 'norm', loan = '' } = {}) {
     const lv = CFG.levels[level]; if (!CFG.modes[mode] || day || lv.endless) mode = 'norm'; kit = [...new Set(kit)].filter(k => CFG.shelf.things[k] && useful(level, k)).slice(0, CFG.shelf.slots);
+    if (!CFG.jars[loan]) loan = ''; if (loan) deck = [...(deck || lv.jars).filter(k => k !== loan), loan]; // банка на пробу: действия с ней не идут в заказы и альбом
     const g = {
-      v: VERSION, seed, level, mode, beat: {}, made: {}, kit, day, deck: deck ? [...new Set(deck)].filter(k => CFG.jars[k]).slice(0, Math.max(CFG.deck.slots, lv.jars.length)) : [...lv.jars], twist, odds: Object.assign({}, CFG.modes[mode].odds, ...twist.map(k => CFG.twists[k])), tricks: { ...tricks }, home: Object.fromEntries(Object.keys(CFG.home).map(k => [k, Math.min(CFG.home[k].price.length, Math.max(0, built[k] | 0))]).filter(q => q[1])), offer: null, rng: seed | 0, t: 0, status: 'play', salt: lv.salt, barrel: CFG.barrel, kegs: Array(ROWS).fill(true),
+      ...(loan && { loan, lent: {} }), v: VERSION, seed, level, mode, beat: {}, made: {}, kit, day, deck: deck ? [...new Set(deck)].filter(k => CFG.jars[k]).slice(0, Math.max(CFG.deck.slots, lv.jars.length)) : [...lv.jars], twist, odds: Object.assign({}, CFG.modes[mode].odds, ...twist.map(k => CFG.twists[k])), tricks: { ...tricks }, home: Object.fromEntries(Object.keys(CFG.home).map(k => [k, Math.min(CFG.home[k].price.length, Math.max(0, built[k] | 0))]).filter(q => q[1])), offer: null, rng: seed | 0, t: 0, status: 'play', salt: lv.salt, barrel: CFG.barrel, kegs: Array(ROWS).fill(true),
       jars: Array(ROWS * SPAN).fill(null), mold: Array(ROWS * SPAN).fill(null), holes: Array(ROWS * SPAN).fill(null), drifts: Array(ROWS * SPAN).fill(null), wind: { warn: 0, t: 0, way: 1 }, dim: !!lv.dark || twist.includes('dark'), lamp: lv.yard || lv.dark || twist.includes('dark') ? lantern() : null, night: 0, dawn: 0,
       foes: [], shots: [], lobs: [], rolls: [], pools: [], queue: [], next: 0, id: 1, storm: 0, warn: 0, logs: lv.logs || 0, heat: 0, events: [],
       score: 0, series: 0, hot: 0,
@@ -515,13 +516,15 @@
   // Новая банка на клетке. С хитростью она сразу второго уровня, но соль за первую закатку не вернётся: её и не тратили
   function fill(g, kind, r, c, lv) { const jar = g.jars[idx(r, c)] = { id: g.id++, kind, lv, age: 0, rot: 0, hp: 0, cd: CFG.jars[kind].salt ? CFG.jars[kind].every : 0.4, hurt: 0, ice: 0, ...(lv > 1 && { gift: true }) }; jar.hp = full(g, jar); }
 
+  const lend = (g, jar, what) => { if (g.loan && jar.kind === g.loan) g.lent[what] = (g.lent[what] || 0) + 1; };
+
   function place(g, kind, r, c) {
     const why = canPlace(g, kind, r, c);
     if (why) return why;
     g.salt -= CFG.jars[kind].cost;
     fill(g, kind, r, c, g.tricks.ready && topOf(g) > 1 ? 2 : 1);
     g.stats.placed++;
-    (g.made ||= {})[kind] = (g.made[kind] || 0) + 1;
+    if (kind !== g.loan) (g.made ||= {})[kind] = (g.made[kind] || 0) + 1;
     emit(g, 'place', { r, c, kind });
     for (const [a,b] of [[0,0], ...sides]) {
       if (!inside(r+a,c+b) || !paired(g,r+a,c+b)) continue;
@@ -553,7 +556,7 @@
     g.salt -= upCost(g, jar.kind, jar.lv);
     jar.lv++; jar.age = 0; jar.rot = 0; jar.hp = full(g, jar); if (!spec(jar).salt) jar.cd = 0.4;
     area(g, r, c, (g.tricks.clap || 0) * CFG.tricks.clap.damage, CFG.clap * (1 + trick(g, 'clap')));
-    g.stats.raised++; if (jar.lv === 3) {
+    g.stats.raised++; lend(g, jar, 'raised'); if (jar.lv === 3) {
       g.stats.crowned++;
       if (jar.kind === 'cuke') g.stats.kings = (g.stats.kings || 0) + 1;
     }
@@ -580,7 +583,7 @@
     const jar = g.jars[idx(r, c)], salt = refund(g, jar), len = CFG.brine.len[jar.lv - 1] * (has(g, 'ladle') || { len: 1 }).len, o = spec(jar).open, k = CFG.open.power[jar.lv - 1] * (1 + 0.15 * bonus) * (1 + trick(g, 'brew') + home(g, 'brine')), reach = CFG.open.reach[jar.lv - 1], n = Math.floor(reach);
     g.combo = { t:g.t, n:chain };
     const before = g.stats.opened;
-    g.salt += salt; g.stats.peak = Math.max(g.stats.peak || 0, Math.floor(g.salt)); g.stats.earned += salt; const nth = ++g.stats.opened;
+    g.salt += salt; g.stats.peak = Math.max(g.stats.peak || 0, Math.floor(g.salt)); g.stats.earned += salt; const nth = ++g.stats.opened; lend(g, jar, 'opened');
     g.jars[idx(r, c)] = null;
     g.pools.push({ id: g.id++, r, c, n, kind: jar.kind, t: len, len });
     area(g, r, c, o.damage * k, o.push && o.push * (0.7 + jar.lv * 0.3), reach, true);
@@ -618,10 +621,10 @@
   function opening(g) {
     if (g.day || CFG.levels[g.level].id !== 'open' || g.stats.opened || g.status !== 'play') return null;
     for (const [i,j] of g.jars.entries()) {
-      if (!j || !ripe(j) || canOpen(g,rowOf(i),colOf(i))) continue;
+      if (!j || j.kind === g.loan || !ripe(j) || canOpen(g,rowOf(i),colOf(i))) continue;
       const reach = CFG.open.reach[j.lv-1], damage = spec(j).open.damage * CFG.open.power[j.lv-1] * (1 + home(g,'brine'));
       const crowd = g.foes.filter(f => f.hp > 0 && Math.abs(f.row-rowOf(i)) <= Math.floor(reach) && Math.abs(f.x-colOf(i)-0.5) <= reach);
-      if (crowd.length >= 2 || crowd.some(f => f.hp <= damage)) return { id:j.id, n:crowd.length };
+      if (crowd.length >= 2 || crowd.some(f => f.hp <= damage)) return { id:j.id, r:rowOf(i), c:colOf(i), lv:j.lv, reach, n:crowd.length };
     }
     return null;
   }

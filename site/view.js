@@ -418,7 +418,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     else if (pick === 'cat' && !chosen) { if (hover) { cells = Array.from({ length: COLS - LEFT }, (_, c) => [hover.r, c + LEFT]); col = [1, 0.6, 0.18]; } }
     else if (j) { const look = chosen?.look; cells = look === 'open' ? reach('open', spot0.r, spot0.c, j.lv) : reach(j.kind, spot0.r, spot0.c, Math.min(3, j.lv + (look === 'raise' ? 1 : 0))); if (look === 'open') col = [1, 0.42, 0.16]; if (!chosen) col = S.stage(j) === 'fresh' || j.ice > 0 ? [0.4, 0.66, 1] : col; }
     else if (hover && !chosen) { const bad = S.canPlace(g, pick, hover.r, hover.c); cells = bad ? [[hover.r, hover.c]] : reach(pick, hover.r, hover.c); if (bad) col = [1, 0.2, 0.12]; }
-    else if (hint.t > 0) cells = hint.cells;
+    else if (hint.t > 0) { cells = hint.cells; if (opening && g.t < opening.until) col = [1, 0.42, 0.16]; }
     if (cells) for (const [r, c] of cells) tile(r, c, col, 0.26 + Math.sin(t * 5) * 0.05, 1);
   }
 
@@ -549,6 +549,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     const lunge = f.eating ? Math.max(0, Math.sin(tb * 15.7)) * 9 : 0, hit = f.flash > 0, dark = night > 0.02 && !S.seen(g, f); w.eye = (w.eye || 0) + ((dark ? 1 : 0) - (w.eye || 0)) * 0.14;
     if (f.kind === 'mole') lamps.push({ d, c: w.x - 0.75, r: 1.15, p: 0.5, col: [1, 0.92, 0.7] });
     shades.push(() => shadow(cur, d, w.x, u, 1, lift + hop));
+    if (opening && g.t < opening.until && !lift && Math.abs(f.row - opening.r) <= Math.floor(opening.reach) && Math.abs(f.x - opening.c - 0.5) <= opening.reach) band(d - 0.03, w.x, 0.5 + Math.sin(t * 9) * 0.03, 1, [1, 0.4, 0.12], 0.8, 0.09, 1); // кого сейчас достанет рассол
     later(d + 0.02, () => {
       const [l, e] = light(d, w.x, shade(d, w.x), mix(0.3, 0.05, w.eye)); if (w.eye > 0.5) rim[0] *= 0.4;
       const px = x - lunge * k + (hit ? 3 * k : 0), py = y - (bob + hop) * CELL * k * big + lie * 12 * k, kx = s * (hit ? 0.97 : 1) * (1 + wilt * 0.08), ky = s * (chew ? 0.96 : roar ? 1.03 : 1) * (1 - wilt * 0.3), o = { skew: lean + (roar ? jitter(beat, 1) * 0.02 : 0), rot: w.toss > 0 ? w.toss * 1.3 : lie * 1.35, left: f.burn > 0 ? [l[0] * 1.3, l[1] * 0.9, l[2] * 0.7] : plated ? chill(l) : l, right: plated ? chill(e) : e, flash: hit ? (boss ? 0.14 : 0.42) : 0, turn: face || jump ? 0 : (Math.sin(tb * (boss ? 2.5 : 3.1) + 0.6) * 0.75 + sway * 0.25) * (1 - w.eye) };
@@ -884,7 +885,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
   }
   const spark = (d, c, z, n) => spray('#disc', d, c, z, n, { v: 2.2, up: 3.4, s0: 0.03, s1: 0.07, life: 0.8, cols: [[1, 0.82, 0.36], [1, 0.94, 0.7]], add: 1 });
   function react(e, g) {
-    if (e.type === 'opening') { opening = {id:e.id, until:g.t+4.2}; return; }
+    if (e.type === 'opening') { opening = { ...e, until: g.t + 4.2 }; hint.t = 5; hint.cells = reach('open', e.r, e.c, e.lv); return; }
     if (e.type === 'stoke') {
       shake = Math.max(shake, 5); flash(0.4, -0.8, 4.5, 1.3, [1, 0.52, 0.16], 1.1); spray('#soft', ...HEARTH, 26, { v: 2.2, wind: 2.6, up: 3, g: 1, s0: 0.2, s1: 0.6, grow: -0.6, life: 0.9, add: 1, alpha: 0.85, cols: [[1, 0.5, 0.12], [1, 0.72, 0.24], [1, 0.32, 0.08]] }); spark(...HEARTH, 24);
       act(1.5, k => { for (const d of [1, 3.8]) lamps.push({ d, c: -1 + k * 11.5, r: 1.9, p: 1.15 * (1 - k * k), col: [1, 0.56, 0.18] }); }, 0); // волна тепла катится от печки к пролому
