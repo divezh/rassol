@@ -46,9 +46,9 @@ function tryOpen(g, policy) {
     let want = j.rot > 0.6 ? 3 : 0;
     if (policy === 'open' && S.ripe(j) && S.progress(j) >= 0.9) want = Math.max(want, 1);
     // прокачанную банку, которую вот-вот сгрызут, вскрывают в последний момент
-    if (policy !== 'open' && j.lv > 1 && S.ripe(j) && j.hp < S.spec(j).hp * 0.45 && pressed(g, r, c)) want = Math.max(want, 4);
+    if (policy !== 'open' && j.lv > 1 && S.ripe(j) && j.hp < S.full(g, j) * 0.45 && pressed(g, r, c)) want = Math.max(want, 4);
     if ((policy === 'smart' || policy === 'cold' || policy === 'bombs') && j.lv === 1 && S.ripe(j)) {
-      if (threatened(g, r, c, policy === 'bombs' ? 2 : 3) || robbed(g, r, c) || (policy !== 'bombs' && pressed(g, r, c) && j.hp < S.spec(j).hp * 0.45)) want = Math.max(want, 2);
+      if (threatened(g, r, c, policy === 'bombs' ? 2 : 3) || robbed(g, r, c) || (policy !== 'bombs' && pressed(g, r, c) && j.hp < S.full(g, j) * 0.45)) want = Math.max(want, 2);
       else if (policy === 'bombs' && S.progress(j) >= 0.85 && g.salt < 60) want = Math.max(want, 1);
     }
     if (want && (!best || want > best.want || (want === best.want && j.age > best.age))) best = { r, c, want, age: j.age };
@@ -160,7 +160,10 @@ function tryCat(g, policy) {
   return best.v >= 260 && !S.cat(g, best.r);
 }
 
+// Хитрости берут по списку: сначала то, что спасает, потом то, что сильнее помогает этому стилю игры
+const WISH = ['ready', 'keg', 'bottom', 'knife', 'warm', 'shaker', 'glass', 'sill', 'giving', 'hand', 'brew', 'broom', 'acid', 'grater', 'clap', 'mint', 'logs', 'fame'];
 function turn(g, policy) {
+  if (g.offer) return !S.take(g, policy === 'stand' ? g.offer[0] : WISH.find(k => g.offer.includes(k)));
   if (tryLamp(g, policy) || tryPlug(g, policy) || tryCat(g, policy)) return true; if (tryMelt(g, policy)) return true; if (['nolamp', 'noplug', 'nocat', 'nomelt'].includes(policy)) policy = 'smart';
   const only = policy === 'mono';
   if (tryStoke(g, policy) || (['smart', 'cold', 'mono', 'raise', 'hoard'].includes(policy) && trySave(g)) || tryOpen(g, only ? 'smart' : policy) || tryPlace(g, true, only)) return true;
@@ -169,8 +172,8 @@ function turn(g, policy) {
   return tryRaise(g, only ? 'smart' : policy) || tryPlace(g, false, only);
 }
 
-function play(policy, level, seed, kit) {
-  const g = S.create({ seed, level, kit });
+function play(policy, level, seed, kit, day) {
+  const g = S.create(day ? S.daily(day) : { seed, level, kit }); level = g.level;
   let budget = 0, acts = 0;
   while (g.status === 'play' && g.t < (CFG.levels[level].endless ? 3000 : 500)) {
     S.step(g); g.events.length = 0;

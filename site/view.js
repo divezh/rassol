@@ -417,7 +417,7 @@ export async function createView(canvas, onProgress) {
       const px = x + dx * k, py = y - z * CELL * k * big;
       puppet(f, px, py, s * sx, s * sk, o); if (face) puppet(face, px, py, s * sx, s * sk, o);
       if (ice) { const h = frames.ice, m = TALL.ice / h.body * k * big * (j.kind === 'horse' || j.kind === 'dill' ? 1.12 : 1) * GROW[lv]; puppet(h, x, y + 7 * k, m, m, { alpha: 0.56, left: l, right: e }); }
-      const full = S.spec(j).hp; if (j.hp / full < 0.98) meter(x, y + 13 * k, 62 * k * big, j.hp / full, [0.5, 0.86, 0.3]);
+      const full = S.full(g, j); if (j.hp / full < 0.98) meter(x, y + 13 * k, 62 * k * big, j.hp / full, [0.5, 0.86, 0.3]);
       if (!S.canRaise(g, r, c)) { const [bx, by] = spot(r + 0.93, c + 0.88), m = 25 * k * Math.max(1, big * 0.9) * (1 + Math.sin(t * 4 + c) * 0.08); shape('soft', bx, by, m * 2.4, m * 2.4, [1, 0.72, 0.2], 0.55, { add: 1 }); shape('badge', bx, by, m, m, WHITE, 1); }
     });
     if (wild && Math.random() < 0.09) spray('smoke', d, c + 0.5, 0.95, 1, { v: 0.2, up: 0.9, g: -0.5, s0: 0.12, s1: 0.2, grow: 1.6, life: 0.9, alpha: 0.6 });

@@ -37,6 +37,19 @@ const THINGS = { // что даёт вещь из кладовой
   broom: 'Первого, кто дойдёт до бочек, выметет вместе со всем его рядом. Один раз за сцену.',
 };
 
+const TRICKS = { // бабушкины хитрости: что дают, без чисел из правил, но с размером
+  brew: 'Вскрытие бьёт на треть сильнее.', acid: 'Любая лужа ещё и жжёт врагов.', knife: 'Огуречные кружочки бьют на четверть сильнее.', grater: 'Хрен и укроп бьют на четверть сильнее.',
+  glass: 'Банки на две пятых крепче.', warm: 'Банки зреют на пятую часть быстрее.', shaker: 'Соль сама прибывает в полтора раза быстрее.', giving: 'Засоленный враг отдаёт вдвое больше соли.',
+  hand: 'Закатка дешевле.', mint: 'Кот высыпается на треть быстрее.', sill: 'Враги идут чуть медленнее.', clap: 'Хлопок при закатке отбрасывает дальше и бьёт всех рядом.',
+  keg: 'Разбитая бочка снова цела.', broom: 'Выметет первого, кто дойдёт до бочек, со всем его рядом.', logs: 'Полный запас дров у печи.',
+  ready: 'Новые банки сразу встают закатанными, на втором уровне.', bottom: 'Каждая четвёртая вскрытая банка тут же появляется снова.', fame: 'За каждого врага на четверть больше очков.',
+};
+const TWISTS = {
+  swift: 'Враги идут на пятую часть быстрее.', tough: 'Враги на треть крепче.', dark: 'Темно, светит только фонарь.', blizzard: 'Метель приходит трижды.', mice: 'Пять мышиных стай за солью.',
+  stingy: 'Соль сама прибывает почти вдвое медленнее.', catless: 'Кота сегодня не будет.', crowd: 'Врагов на треть больше.',
+};
+const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+
 const GOALS = ['Сними сцену', 'Сбереги все пять бочек']; // третья крышка за задание режиссёра, оно у каждой сцены своё
 const LEVEL = ['', 'первый уровень', 'второй уровень', 'третий уровень'];
 
@@ -111,6 +124,7 @@ const SFX = {
   cat() { tone(560, 1050, 0.17, 0.13, 'sawtooth'); tone(1050, 480, 0.34, 0.12, 'sawtooth', 0.17); noise(0.2, 0.12, 900, 2200, 0.3); }, wake() { for (let i = 0; i < 9; i++) noise(0.05, 0.22, 190, 130, i * 0.075); tone(520, 760, 0.16, 0.07, 'triangle', 0.7); },
   paw(e) { if (e.how === 'ouch') { tone(900, 1500, 0.1, 0.16, 'sawtooth'); noise(0.5, 0.3, 5200, 3000, 0.08); } else { noise(0.07, 0.4, 2600, 900); tone(240, 90, 0.12, 0.3, 'triangle'); } },
   broom() { for (let i = 0; i < 5; i++) noise(0.19, 0.4, 900 + i * 300, 2600 + i * 200, i * 0.19); },
+  take() { [392, 523, 659, 988].forEach((f, i) => tone(f, f * 1.01, 0.22, 0.11, 'triangle', i * 0.07)); }, order() { [880, 1175, 1568].forEach((f, i) => tone(f, f, 0.3, 0.08, 'sine', i * 0.09)); }, refill() { tone(300, 620, 0.16, 0.14, 'triangle'); },
   no() { tone(170, 130, 0.12, 0.14, 'square'); }, clap() { noise(0.07, 0.5, 2400, 900); tone(900, 300, 0.05, 0.2, 'square'); },
 };
 
@@ -129,6 +143,11 @@ let toastTimer = 0;
 function toast(text, cls = '', ms = 3200) { const t = $('toast'); t.textContent = text; t.className = 'on ' + cls; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = cls; }, ms); }
 function fly(r, x, text, look = '') { const [px, py] = view.project(r, x), e = document.createElement('div'); e.className = 'fly ' + look; e.textContent = text; e.style.left = px + 'px'; e.style.top = py + 'px'; $('flies').append(e); setTimeout(() => e.remove(), 1100); }
 
+// Объявление ночи: номер и чем она плоха
+function dusk() {
+  const n = g.night, dark = !!g.lamp, storm = n % 4 === 0, what = n % 5 === 0 ? 'хозяин зимы' : dark && storm ? 'темнота и метель' : dark ? 'погас свет' : storm ? 'метель' : '';
+  toast(`Ночь ${n}${what ? ': ' + what : ''}`, 'big', 3000);
+}
 function react(e) {
   SFX[e.type]?.(e); view.react(e, g);
   if (e.type === 'open') fly(e.r, e.c + 0.5, '+' + e.salt);
@@ -156,7 +175,8 @@ function react(e) {
   if (e.type === 'dig') once('dig', 'Крот вырыл нору! Поставь на неё любую банку, пока оттуда не полезла плесень.', 6000);
   if (e.type === 'plug') fly(e.r, e.c + 0.5, e.how === 'jar' ? 'Заткнул!' : 'Залил!');
   if (e.type === 'flood') { fly(e.r, e.x, 'Буль!'); }
-  if (e.type === 'night') { const n = e.n, what = n % 5 === 0 ? 'хозяин зимы' : e.dark && n % 4 === 0 ? 'темнота и метель' : e.dark ? 'погас свет' : n % 4 === 0 ? 'метель' : ''; toast(`Ночь ${n}${what ? ': ' + what : ''}`, 'big', 3000); }
+  if (e.type === 'refill') { fly(e.r, e.c + 0.5, 'Двойное дно!'); view.react({ ...e, type: 'place' }, g); }
+  if (e.type === 'night' && !g.offer) dusk();
   if (e.type === 'wake' && mode === 'play') once('wake', 'Кот выспался! Нажми на него, а потом на ряд, где врагов побольше.', 6000);
   if (e.type === 'paw' && e.how !== 'swipe') fly(e.r, e.x, { ouch: 'Колется!', catch: 'Поймал!', stare: 'Замер!' }[e.how]);
   if (e.type === 'paw' && e.how === 'ouch') once('ouch', 'Кот укололся и убежал греться. На ежа нужен хрен.', 4500);
@@ -179,8 +199,11 @@ function advise() {
   for (const k of CFG.levels[g.level].jars) $('card-' + k)?.classList.toggle('want', list.some(n => n.kind === k));
   const first = list.find(n => !hinted[n.kind]); if (first && mode === 'play') { hinted[first.kind] = 1; toast(NEED[first.kind], '', 5000); }
 }
+// Заказ выполнен прямо в бою: радуемся сразу, а очки запишутся после боя
+let rung = new Set();
+function ring() { for (const o of saved.orders.list) if (!rung.has(o.k) && P.got(o, g.stats) >= o.n) { rung.add(o.k); SFX.order(); toast(`Заказ готов: ${P.ORDERS[o.k].text.toLowerCase()}: ${o.n}. После боя +${o.pay} очков`, '', 3600); } }
 function hud() {
-  advise();
+  advise(); if (mode === 'play') ring();
   const lv = CFG.levels[g.level]; put('salt', Math.floor(g.salt)); put('barrel', g.barrel);
   if (lv.logs !== undefined) { // печь: сколько поленьев, сколько ещё жара и не пора ли подкинуть
     put('logs', g.logs); const why = S.canStoke(g), need = !why && (g.storm > 0 || g.warn > 0 || g.jars.some(j => j && j.ice > 0)), look = 'stat ' + (g.heat > 0 ? 'hot' : why ? 'cold' : need ? 'need' : ''), left = Math.round(g.heat / S.heatLen(g) * 40) * 2.5;
@@ -195,7 +218,7 @@ function hud() {
   count(); if (lv.endless) put('nights', `Ночь ${g.night}`);
   const p = lv.endless ? Math.min(100, Math.round((g.t - g.dawn) / (lv.time + 4) * 100)) : Math.min(100, Math.round(g.t / lv.time * 500) / 5);
   if (shown.p !== p) { shown.p = p; $('fill').style.width = p + '%'; $('wave').setAttribute('aria-valuenow', Math.round(p)); }
-  if (shown.lv !== g.level) { shown.lv = g.level; $('marks').innerHTML = lv.big.map(x => `<i style="left:${x * 100}%"></i>`).join('') + (lv.storms || []).map(t => `<i class="storm" style="left:${t / lv.time * 100}%"></i>`).join(''); }
+  if (shown.lv !== g.level) { shown.lv = g.level; $('marks').innerHTML = lv.big.map(x => `<i style="left:${x * 100}%"></i>`).join('') + (S.plan(g).storms || []).map(t => `<i class="storm" style="left:${t / lv.time * 100}%"></i>`).join(''); }
   const cold = g.storm > 0; if (shown.cold !== cold) { shown.cold = cold; $('frost').className = cold ? 'on' : ''; }
   for (const k of lv.jars) { const poor = g.salt < CFG.jars[k].cost, el = $('card-' + k); if (el && shown[k] !== poor) { shown[k] = poor; el.classList.toggle('poor', poor); } }
 }
@@ -280,7 +303,7 @@ function show(html, look = 'slate') { dismiss(); uncut(); $('panel').hidden = fa
 function menu() {
   mode = 'menu'; tableau(); view.reset(); cards(); choose('cuke'); const next = CFG.levels.findIndex((l, i) => !mask(i) && !l.endless);
   show(`<h1><img src="assets/ui/logo.webp" alt="Рассол"></h1><p class="tagline">Погреб глубоко под землёй, наверху зима, и снегом выбило дверь. Расставляй банки, закатывай их до короны или вскрывай врагам прямо под нос.</p>
-    <div class="own">${badge()}${larder()}</div><div class="go"><button class="main" data-level="${Math.max(next, 0)}">Играть</button></div>
+    <div class="own">${badge()}${larder()}${jobs()}${today()}</div><div class="go"><button class="main" data-level="${Math.max(next, 0)}">Играть</button></div>
     <div class="film">${CFG.levels.map((l, i) => `<button data-level="${i}" class="${i === next ? 'next' : mask(i) ? 'won' : ''}"><i style="background-position:${PLACE[l.id].map(v => Math.max(0, Math.min(100, (v - 10) / 0.8))).join('% ')}%"><img src="${pics[ART[l.id]]}" alt=""></i><small>${l.endless ? '' : i + 1}</small><span>${l.name}${l.endless && saved.sum.nights ? `<em class="best">Ночей: ${saved.sum.nights}</em>` : ''}</span>${mask(i) ? caps(mask(i)) : ''}</button>`).join('')}</div>`, 'poster');
 }
 // ---------- профиль ----------
@@ -296,9 +319,54 @@ function larder() {
   const n = total(), most = CFG.levels.length * 3, all = Object.values(CFG.shelf.things), open = all.filter(q => q.at <= n), next = all[open.length], from = open.length ? open[open.length - 1].at : 0;
   return `<button class="who" id="pantry" aria-label="Кладовая: вещей открыто ${open.length} из ${all.length}, крышек ${n} из ${most}"><img src="${pics.garlic}" alt=""><span><b>Кладовая</b><em>Вещей: ${open.length} из ${all.length}</em>${bar(next ? (n - from) / (next.at - from) : 1)}<small class="lids">${n} из ${most}</small></span></button>`;
 }
+// Карточка заказов: ближайший к концу
+function jobs() {
+  const o = [...saved.orders.list].sort((a, b) => b.have / b.n - a.have / a.n)[0], text = P.ORDERS[o.k].text;
+  return `<button class="who" id="orders" aria-label="Заказы. ${text}: ${o.have} из ${o.n}"><img src="${pics.press}" alt=""><span><b>Заказы</b><em>${text}</em>${bar(o.have / o.n)}<small>${o.have} из ${o.n}</small></span></button>`;
+}
+const order = (o, live) => { const have = live ? o.now : o.have, ready = have >= o.n; return `<li class="${ready ? 'on' : ''}"><span>${P.ORDERS[o.k].text}${P.ORDERS[o.k].top ? ', лучший бой' : ''}</span><b>${ready ? `+${o.pay}` : `${num(have)} из ${num(o.n)}`}</b><i class="bar"><u style="width:${((live ? o.was : have) / o.n * 100).toFixed(1)}%"${live ? ` data-to="${(have / o.n * 100).toFixed(1)}%"` : ''}></u></i></li>`; };
+function orders() {
+  const n = saved.orders.done, left = P.ORDER.round - n % P.ORDER.round;
+  show(`<div class="clap"></div><h2><small>Выполнено: ${num(n)}</small>Заказы</h2><p>Копятся сами из боя в бой, даже если дубль запорот. За каждый дают очки, а на его место сразу приходит новый.</p><ul class="orders page">${saved.orders.list.map(o => order(o)).join('')}</ul>
+    <p class="fine">${n < P.ORDER.round * P.ORDER.most ? `Ещё заказов до следующего круга: ${left}. Там цели больше, но и платят щедрее.` : 'Последний круг: цели и плата уже самые большие.'}</p><div class="go"><button class="main" id="tomenu">К сценам</button></div>`);
+}
+
+// ---------- вызов дня ----------
+const stamp = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const shot = () => CFG.levels.filter((l, i) => !l.endless && mask(i) & 1).length, days = n => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'день' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? 'дня' : 'дней'}`;
+function today() {
+  const date = stamp(), q = S.daily(date), lack = CFG.day.need - shot(), run = P.run(saved, date), won = saved.day.won === date, hours = 24 - new Date().getHours();
+  const text = lack > 0 ? `Сними ещё сцен: ${lack}` : won ? `Снято! Новый через ${hours} ч` : CFG.levels[q.level].name, foot = run ? `Подряд: ${days(run)}` : 'Начни серию дней';
+  return `<button class="who day ${lack > 0 ? 'shut' : won ? '' : 'new'}" id="daily" aria-label="Вызов дня. ${text}. ${foot}"><img src="${pics[ART[CFG.levels[q.level].id]]}" alt=""><span><b>Вызов дня</b><em>${text}</em><i class="week">${Array.from({ length: 7 }, (_, i) => `<u class="${i < Math.min(7, run) ? 'on' : ''}"></u>`).join('')}</i><small>${foot}</small></span></button>`;
+}
+const TPIC = { brew: 'adj', acid: 'ladle', knife: 'cuke', grater: 'horse', glass: 'cab', warm: 'honey', shaker: 'salt', giving: 'sack2', hand: 'press', mint: 'cat.ready', sill: 'ice', clap: 'dill', keg: 'keg', broom: 'broom', logs: 'logs', ready: 'cuke2', bottom: 'crown', fame: 'yeti' };
+const WPIC = { swift: 'spore', tough: 'frost', dark: 'lantern', blizzard: 'ice', mice: 'mouse', stingy: 'salt', catless: 'cat.nap', crowd: 'puff' };
+function daily() {
+  if (shot() < CFG.day.need) { SFX.no(); return; }
+  const date = stamp(), q = S.daily(date), lv = CFG.levels[q.level], run = P.run(saved, date), won = saved.day.won === date, prize = CFG.day.prize + CFG.day.more * Math.min(CFG.day.most, run);
+  g = S.create(q); view.reset(); cards(); choose('cuke'); mode = 'brief'; hover = null; const [, m, d] = date.split('-').map(Number);
+  show(`<div class="clap"></div><h2><small>Вызов дня, ${d} ${MONTHS[m - 1]}${saved.day.on === date ? `, рекорд ${num(saved.day.best)}` : ''}</small>${lv.name}</h2>
+    <p>Сегодня этот бой у всех одинаковый. Переиграть можно сколько угодно раз, завтра будет другой.</p>
+    <div class="pair">${q.twist.map(k => row(pics[WPIC[k]], CFG.twists[k].name, [TWISTS[k]], 'bad')).join('')}${Object.keys(q.tricks).map(k => row(pics[TPIC[k]], CFG.tricks[k].name, [TRICKS[k]], 'good')).join('')}</div>
+    <p class="streak">${won ? `<strong>Сегодня снято.</strong> Дней подряд: ${run}. Теперь можно бить рекорд.` : `За первую победу <strong>+${num(prize)} очков</strong>. ${run ? `Дней подряд: ${run}, не прерви серию.` : 'Каждый следующий день подряд приносит на 100 больше.'}`}</p>
+    <ul class="goals">${[...GOALS, lv.task.text].map(t => `<li><u></u>${t}</li>`).join('')}</ul><div class="go"><button class="main" id="start">Мотор!</button><button id="tomenu">К сценам</button></div>`);
+}
+
+// ---------- бабушкины хитрости ----------
+let dealt = 0;
+const owned = () => Object.entries(g.tricks).map(([k, n]) => `<li title="${TRICKS[k]}"><img src="${pics[TPIC[k]]}" alt="">${CFG.tricks[k].name}${n > 1 ? ` ×${n}` : ''}</li>`).join('');
+function offer() {
+  mode = 'trick'; dealt = performance.now(); const have = owned(), n = g.night - 1;
+  show(`<div class="clap"></div><h2><small>Ночь ${n} позади</small>Бабушкина хитрость</h2><p>Возьми одну. Она останется с тобой до конца зимовки.</p>
+    <div class="deal">${g.offer.map((k, i) => { const q = CFG.tricks[k], had = g.tricks[k] || 0; return `<button data-trick="${k}" class="${q.rare ? 'rare' : ''}" style="--n:${i}">${q.rare ? '<small>Редкая</small>' : ''}<img src="${pics[TPIC[k]]}" alt=""><b>${q.name}</b><span>${TRICKS[k]}</span>${q.now ? '<em>Один раз, сразу</em>' : q.max > 1 ? `<i aria-label="Взято ${had} из ${q.max}">${Array.from({ length: q.max }, (_, j) => `<u class="${j < had ? 'on' : j === had ? 'plus' : ''}"></u>`).join('')}</i>` : ''}</button>`; }).join('')}</div>${have ? `<ul class="owned">${have}</ul>` : ''}`, 'slate');
+}
+function takeTrick(k) {
+  if (mode !== 'trick' || performance.now() - dealt < 450 || S.take(g, k)) return; // первые полсекунды клик ещё относится к полю, а не к карточкам
+  mode = 'play'; acc = 0; $('panel').hidden = true; cv.focus({ preventScroll: true }); dusk();
+}
 function profile() {
   const q = saved.sum, r = P.rank(saved.points), hours = Math.floor(q.time / 3600), mins = Math.floor(q.time / 60) % 60;
-  const cells = [['Дублей', q.fights], ['Из них снято', q.wins], ['Времени в погребе', hours ? `${hours} ч ${mins} м` : `${mins} мин`], ['Крышек', `${total()} из ${CFG.levels.length * 3}`], ['Врагов побито', q.killed], ['Из них засолено', q.salted], ['Банок закатано', q.raised], ['Банок вскрыто', q.opened], ['Лучшая серия засола', q.series], ['Ночей в долгой зиме', q.nights]];
+  const cells = [['Дублей', q.fights], ['Из них снято', q.wins], ['Времени в погребе', hours ? `${hours} ч ${mins} м` : `${mins} мин`], ['Крышек', `${total()} из ${CFG.levels.length * 3}`], ['Врагов побито', q.killed], ['Из них засолено', q.salted], ['Банок закатано', q.raised], ['Банок вскрыто', q.opened], ['Лучшая серия засола', q.series], ['Ночей в долгой зиме', q.nights], ['Заказов выполнено', saved.orders.done], ['Дней вызова подряд', saved.day.most]];
   show(`<div class="clap"></div><h2>Профиль</h2>
     <div class="me"><img id="face" src="${pics[saved.face]}" alt=""><div><label for="name">Имя</label><input id="name" maxlength="${P.NAME}" placeholder="Как тебя зовут?" autocomplete="off" spellcheck="false" enterkeyhint="done"><p><b>${r.name}</b><span>${num(saved.points)} очков</span></p>${bar(r.part)}<small>${ahead(r)}</small></div></div>
     <div class="faces" role="group" aria-label="Портрет">${P.RANKS.flatMap(rank => rank.faces.map(k => `<button data-face="${k}" class="${saved.points < rank.at ? 'shut' : ''}" aria-pressed="${k === saved.face}" aria-label="${faceName(k)}"><img src="${pics[k]}" alt=""></button>`)).join('')}</div><p class="fine" id="about-face">Портреты открываются вместе со званиями.</p>
@@ -327,12 +395,14 @@ function paste() {
 // Очки за дубль: из чего сложились, рекорд и насколько подвинули звание
 function scored(q) {
   const parts = [['враги', q.foes], ['целые бочки', q.kegs], ['задание', q.task], ['ночи', q.nights]].filter(([, n]) => n).map(([name, n]) => `${name} ${num(n)}`).join(', '), up = q.now.i > q.was.i, open = up ? P.RANKS.slice(q.was.i + 1, q.now.i + 1).flatMap(r => r.faces) : [];
-  const record = q.top ? (q.had ? `<strong>Новый рекорд!</strong> Прошлый был ${num(q.had)}.` : '<strong>Первый рекорд этой сцены.</strong>') : q.had ? `Рекорд сцены: ${num(q.had)}.` : '';
-  return `<div class="scored"><p class="sum"><b id="sum">${num(q.sum)}</b> очков</p><p>${parts ? parts[0].toUpperCase() + parts.slice(1) + '. ' : ''}${record}</p>
+  const record = q.top ? (q.had ? `<strong>Новый рекорд!</strong> Прошлый был ${num(q.had)}.` : g.day ? '' : '<strong>Первый рекорд этой сцены.</strong>') : q.had ? `Рекорд ${g.day ? 'дня' : 'сцены'}: ${num(q.had)}.` : '';
+  return `<div class="scored"><p class="sum"><b id="sum">${num(q.sum)}</b> очков</p><p>${parts ? parts[0].toUpperCase() + parts.slice(1) + '. ' : ''}${record}</p>${q.day ? `<p class="streak"><strong>+${num(q.day)}</strong> за вызов дня. Дней подряд: ${saved.day.run}.</p>` : ''}
+    <ul class="orders" aria-label="Заказы">${q.list.map(o => order(o, true)).join('')}</ul>
     <div class="rank"><img src="${pics[up ? open[0] : saved.face]}" alt=""><div><b>${up ? `Новое звание: ${q.now.name}` : q.now.name}</b>${bar(up ? 0 : q.was.part)}<small>${ahead(q.now)}${open.length ? `. ${open.length > 1 ? 'Открыты портреты' : 'Открыт портрет'}: ${open.map(faceName).join(', ').toLowerCase()}` : ''}</small></div></div></div>`;
 }
 // Счётчик докручивается, полоска звания доезжает до нового места
 function roll(q) {
+  for (const u of $('sheet').querySelectorAll('.orders u')) requestAnimationFrame(() => requestAnimationFrame(() => { u.style.width = u.dataset.to; }));
   const el = $('sum'), fill = $('sheet').querySelector('.rank u'), from = performance.now(), to = `${(q.now.part * 100).toFixed(1)}%`; if (calm.matches) { fill.style.width = to; return; }
   const tick = now => { if (!el.isConnected) return; const k = Math.min(1, (now - from) / 900); el.textContent = num(Math.round(q.sum * (1 - (1 - k) ** 3) / 5) * 5); if (k < 1) requestAnimationFrame(tick); else fill.style.width = to; }; requestAnimationFrame(tick);
 }
@@ -369,7 +439,7 @@ function brief(level) {
     dark: [row(pics.lantern, 'Фонарь', [LAMP, 'Банки бьют только по тем, кого видно. Без фонаря светло лишь у печи да у самой двери, а в темноте блестят одни глаза.', ...(matchMedia('(hover:hover)').matches ? ['Мышью фонарь можно просто утащить, а правая кнопка вешает его в пустую клетку.'] : [])])],
     den: [row(pics.lantern, 'Что ещё светит', ['Сбитень и свежая лужа рассола освещают клетки вокруг, а полено в печи освещает весь погреб. Хрен бьёт на ощупь, ему свет не нужен.', 'Сквозняк задувает фонарь, если пролетит прямо под ним. Метель тоже.'])],
     boss: [row(pics.lantern, 'Свет погаснет', ['Йети рявкнет так, что останется один фонарь. Держи его там, где твои лучшие стрелки.'])],
-    long: [row(pics.lantern, 'Сколько ночей продержишься?', ['Каждая третья ночь тёмная, каждая четвёртая с метелью, каждую пятую приходит хозяин зимы.', 'После пятой ночи враги крепчают. Крышки дают за пять, десять и пятнадцать ночей.'])],
+    long: [row(pics.lantern, 'Сколько ночей продержишься?', ['После каждой ночи выбираешь одну бабушкину хитрость из трёх. Собери из них такой погреб, который переживёт всё остальное.', 'Каждая третья ночь тёмная, каждая четвёртая с метелью, каждую пятую приходит хозяин зимы.', 'После пятой ночи враги крепчают. Крышки дают за пять, десять и пятнадцать ночей.'])],
     stove: [row(pics.log, 'Печь', ['Подкинь полено: нажми на печь или на дрова наверху. Лёд растает, метель уйдёт, банки будут зреть втрое быстрее, а ледяным врагам поплохеет.', 'Дрова приносят враги со светящейся ношей. Больше трёх поленьев у печи не помещается.'])],
     cat: [row(pics['cat.ready'], 'Кот', [CAT])],
     snow: [row(pics.cuke2, 'Рыжее кольцо', ['Замигало вокруг банки, значит, её рассол достанет снеговика. Вскрывай, пока он её не раздавил.'])],
@@ -381,20 +451,20 @@ function brief(level) {
 }
 function start() {
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch { ac = null; }
-  SFX.clap(); mode = 'play'; acc = 0; view.intro(); $('panel').hidden = true; $('pause').setAttribute('aria-pressed', false); cv.focus({ preventScroll: true });
+  SFX.clap(); mode = 'play'; acc = 0; rung = new Set(); view.intro(); $('panel').hidden = true; $('pause').setAttribute('aria-pressed', false); cv.focus({ preventScroll: true });
   scene(2900);
-  if (g.level === 0) toast('Выбери клетку слева и поставь огурец. Враги придут справа.', '', 5000);
-  if (CFG.levels[g.level].id === 'cat') toast('Кот ещё спит на печи. Подкинь полено, и он выспится втрое быстрее.', '', 6000);
+  if (g.level === 0 && !g.day) toast('Выбери клетку слева и поставь огурец. Враги придут справа.', '', 5000);
+  if (g.cat && !g.day && CFG.levels[g.level].id === 'cat') toast('Кот ещё спит на печи. Подкинь полено, и он выспится втрое быстрее.', '', 6000);
   if (g.lamp && !hinted.carry) toast('Выбери карточку с фонарём, а потом клетку: он переедет туда.', '', 6000);
 }
 function finish() {
   if (g.status === 'play' || mode !== 'play') return; mode = 'over';
   const lv = CFG.levels[g.level]; if (lv.endless) return tally();
   const won = g.status === 'won', last = lv.id === 'boss', got = S.lids(g), had = total(), q = P.add(saved, g, S); store();
-  show(`<div class="clap"></div><h2><small>Сцена ${g.level + 1}. ${lv.name}</small>${won ? (last ? 'Снято! Зима отступила' : `Снято${saved.name ? ', ' + esc(saved.name) : ''}!`) : 'Дубль запорот'}</h2>${won ? '' : '<p>Все бочки разбиты. Закатывай стрелков пораньше, а банку, которую вот-вот сгрызут, вскрывай прямо под носом у врага.</p>'}
+  show(`<div class="clap"></div><h2><small>${g.day ? 'Вызов дня' : `Сцена ${g.level + 1}`}. ${lv.name}</small>${won ? (last && !g.day ? 'Снято! Зима отступила' : `Снято${saved.name ? ', ' + esc(saved.name) : ''}!`) : 'Дубль запорот'}</h2>${won ? '' : '<p>Все бочки разбиты. Закатывай стрелков пораньше, а банку, которую вот-вот сгрызут, вскрывай прямо под носом у врага.</p>'}
     ${won ? `<ul class="goals big">${['Сцена снята', `Бочек уцелело: ${g.barrel}\u00a0из\u00a0${CFG.barrel}`, lv.task.text].map((text, i) => `<li class="${got[i] ? 'on' : ''}" style="--n:${i}"><u></u>${text}</li>`).join('')}</ul>` : ''}
     ${scored(q)}${facts()}${gift(had)}
-    <div class="go">${won ? `<button class="main" id="next">${last ? 'Долгая зима' : 'Следующая сцена'}</button>` : ''}<button ${won ? '' : 'class="main"'} id="again">Ещё дубль</button><button id="tomenu">К сценам</button></div>`); roll(q);
+    <div class="go">${won && !g.day ? `<button class="main" id="next">${last ? 'Долгая зима' : 'Следующая сцена'}</button>` : ''}<button ${won && !g.day ? '' : 'class="main"'} id="again">Ещё дубль</button><button id="tomenu">К сценам</button></div>`); roll(q);
 }
 function facts() { const s = g.stats; return `<dl>${[['Врагов побито', s.killed], ['Из них засолено', s.salted], ['Лучшая серия засола', s.series], ['Закатано и вскрыто', `${s.raised} / ${s.opened}`]].map(r => `<div><dd>${r[1]}</dd><dt>${r[0]}</dt></div>`).join('')}</dl>`; }
 // Что открылось в кладовой с тех пор, как крышек было had
@@ -407,18 +477,18 @@ function tally() {
   const lv = CFG.levels[g.level], n = g.night - 1, best = saved.sum.nights, had = total(), q = P.add(saved, g, S); store();
   const word = n % 10 === 1 && n % 100 !== 11 ? 'ночь' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? 'ночи' : 'ночей';
   show(`<div class="clap"></div><h2><small>${lv.name}</small>${n} ${word}</h2><p>${n > best ? (best ? `Дольше, чем раньше: было ${best}.` : 'Первая зимовка. Теперь есть что бить.') : `Дольше всего ты держался ${best}.`}</p>
-    <ul class="goals big">${lv.goals.map((q, i) => `<li class="${n >= q ? 'on' : ''}" style="--n:${i}"><u></u>Ночей: ${q}</li>`).join('')}</ul>${scored(q)}${facts()}${gift(had)}
+    <ul class="goals big">${lv.goals.map((q, i) => `<li class="${n >= q ? 'on' : ''}" style="--n:${i}"><u></u>Ночей: ${q}</li>`).join('')}</ul>${scored(q)}${facts()}${owned() ? `<ul class="owned">${owned()}</ul>` : ''}${gift(had)}
     <div class="go"><button class="main" id="again">Ещё дубль</button><button id="tomenu">К сценам</button></div>`); roll(q);
 }
 function pause(on = mode === 'play') {
   if ((mode !== 'play' && mode !== 'pause') || g.status !== 'play') return;
   mode = on ? 'pause' : 'play'; $('pause').setAttribute('aria-pressed', on); $('panel').hidden = !on;
-  if (on) show('<div class="clap"></div><h2>Стоп, камера</h2><p>Куклы замерли, печка греет, банки дозреют потом.</p><div class="go"><button class="main" id="resume">Продолжить</button><button id="tomenu">К сценам</button></div>');
+  if (on) show(`<div class="clap"></div><h2>Стоп, камера</h2><p>Куклы замерли, печка греет, банки дозреют потом.</p>${owned() ? `<ul class="owned">${owned()}</ul>` : ''}<div class="go"><button class="main" id="resume">Продолжить</button><button id="tomenu">К сценам</button></div>`);
 }
 
 $('sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.face) takeFace(b.dataset.face); else ({ start, pantry, profile, tomove, copy, paste, resume: () => pause(false), tomenu: menu, next: () => brief(g.level + 1), again: () => { brief(g.level); start(); } })[b.id]?.();
+  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), tomenu: menu, next: () => brief(g.level + 1), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
 });
 for (const type of ['pointerover', 'focusin']) $('sheet').addEventListener(type, e => { const k = e.target.closest('button')?.dataset.thing; if (k && (type === 'focusin' || e.pointerType === 'mouse')) $('thing').innerHTML = thingText(g.kit, k); });
 $('sheet').addEventListener('input', e => { if (e.target.id === 'name') { saved.name = P.tidy(e.target.value); store(); } });
@@ -439,6 +509,7 @@ cv.addEventListener('pointerup', e => { if (!dragging) return; const far = Math.
 cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   if (e.target.matches?.('input,textarea')) { if (e.key === 'Enter' && e.target.id === 'name') e.target.blur(); return; } // печатают имя или код, а не играют
+  if (mode === 'trick') { if (g.offer[+e.key - 1]) takeTrick(g.offer[+e.key - 1]); return; }
   const k = CFG.levels[g.level].jars[+e.key - 1]; if (k && mode === 'play') return choose(k);
   if (e.key === 'Escape' && picked) { e.preventDefault(); dismiss(); return cv.focus({ preventScroll: true }); }
   if (e.code === 'KeyL' && mode === 'play' && g.lamp) return choose(pick === 'lamp' ? jarPick : 'lamp');
@@ -456,6 +527,7 @@ function advance(dt) {
   dt *= slow;
   acc += dt * speed; while (acc >= S.STEP) { acc -= S.STEP; S.step(g); }
   for (const e of g.events.splice(0)) react(e);
+  if (g.offer) return offer();
   if (!hinted.mold && g.status === 'play' && g.mold.some(Boolean)) { hinted.mold = 1; toast('Плесень! Она заражает банки рядом. Вскрой по соседству зрелую: рассол всё смоет.', '', 6000); }
   if (!hinted.ripe && g.level === 0 && g.jars.some(j => j && S.stage(j) === 'ripe')) { hinted.ripe = 1; toast('Кольцо пожелтело: банка созрела. Нажми на неё и выбери, закатать или вскрыть.', '', 7000); }
 }
@@ -479,7 +551,7 @@ async function boot(state) {
   try { view = await createView(cv, k => { $('load').firstChild.style.width = k * 100 + '%'; }); }
   catch (e) { console.error(e); $('boot').textContent = 'Не удалось открыть погреб. Проверь, что в браузере включён WebGL 2, и обнови страницу.'; return; }
   for (const k of [...Object.keys(CFG.jars), ...Object.keys(CFG.foes)]) pics[k] = view.portrait(k, 192);
-  pics.cuke2 = view.portrait('cuke', 192, 'idle', 2); pics.crown = view.portrait('cuke', 192, 'idle', 3); pics.mold = view.portrait('mold.0', 192); pics.ice = view.portrait('cuke', 192, 'ice'); pics.log = view.portrait('log', 192); pics.salt = 'assets/ui/salt.webp'; pics.lantern = pics.wick = view.portrait('lantern', 192); pics.sack = pics.salt; pics.logs = 'assets/ui/logs.webp';
+  pics.cuke2 = view.portrait('cuke', 192, 'idle', 2); pics.crown = view.portrait('cuke', 192, 'idle', 3); pics.mold = view.portrait('mold.0', 192); pics.ice = view.portrait('cuke', 192, 'ice'); pics.log = view.portrait('log', 192); pics.salt = 'assets/ui/salt.webp'; pics.lantern = pics.wick = view.portrait('lantern', 192); pics.sack = pics.salt; pics.sack2 = view.portrait('spore', 192); pics.keg = 'assets/ui/barrel.webp'; pics.logs = 'assets/ui/logs.webp';
   for (const k of ['garlic', 'cream', 'ladle', 'boots', 'press', 'broom']) pics[k] = view.portrait(k, 192); pics.cat = pics['cat.ready'] = view.portrait('cat', 192); pics['cat.nap'] = view.portrait('cat', 192, 'sleep'); pics['cat.run'] = view.portrait('cat', 192, 'run');
   // На широком экране карточки стоят столбцом слева, как на полке, и весь погреб виден до потолка
   const wide = matchMedia('(min-aspect-ratio:5/4)'), fit = () => { if (wide.matches) view.resize(Math.min(30, innerHeight * 0.04), innerHeight < 900 && innerHeight > 560 ? 16 : 0, $('cards').offsetWidth + 20); else view.resize($('dock').offsetHeight, Math.min(54, innerHeight * 0.08)); if (picked) seat(); }; fit(); new ResizeObserver(fit).observe(cv); new ResizeObserver(fit).observe($('dock'));
