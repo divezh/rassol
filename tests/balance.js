@@ -4,6 +4,7 @@
 //   cold: как smart, но забыл про печь. Все, кроме stand и cold, топят печь в метель
 //   mono: как smart, но ставит одни огурцы. Если он выигрывает, остальные банки не нужны
 //   bombs: как smart, но никогда не закатывает. Если он выигрывает, не нужна прокачка
+//   hoard: как smart, но никогда не вскрывает: по нему видно, чего стоит вскрытие
 //   nolamp: как smart, но не трогает фонарь; noplug: как smart, но не затыкает норы; nocat: как smart, но забыл про кота
 // Четвёртым аргументом можно дать вещи из кладовой через запятую: node tests/balance.js 24 13 smart,mono garlic,press
 'use strict';
@@ -37,7 +38,7 @@ function tryStoke(g, policy) {
 
 // Вскрыть: заражённую почти до взрыва, прижатую врагами или просто ради соли
 function tryOpen(g, policy) {
-  if (policy === 'stand') return false;
+  if (policy === 'stand' || policy === 'hoard') return false;
   let best = null;
   each(g, (j, r, c) => {
     if (S.canOpen(g, r, c)) return;
@@ -147,7 +148,7 @@ function tryCat(g, policy) {
 function turn(g, policy) {
   if (tryLamp(g, policy) || tryPlug(g, policy) || tryCat(g, policy)) return true; if (['nolamp', 'noplug', 'nocat'].includes(policy)) policy = 'smart';
   const only = policy === 'mono';
-  if (tryStoke(g, policy) || (['smart', 'cold', 'mono', 'raise'].includes(policy) && trySave(g)) || tryOpen(g, only ? 'smart' : policy) || tryPlace(g, true, only)) return true;
+  if (tryStoke(g, policy) || (['smart', 'cold', 'mono', 'raise', 'hoard'].includes(policy) && trySave(g)) || tryOpen(g, only ? 'smart' : policy) || tryPlace(g, true, only)) return true;
   const need = policy === 'stand' || only ? '' : tryNeed(g);
   if (need) return need === 'yes';
   return tryRaise(g, only ? 'smart' : policy) || tryPlace(g, false, only);
@@ -161,7 +162,7 @@ function play(policy, level, seed, kit) {
     budget = Math.min(4, budget + APM / 60 * S.STEP);
     if (budget >= 1 && turn(g, policy)) { budget--; acts++; }
   }
-  return { win: g.status === 'won', barrel: g.barrel, apm: acts / g.t * 60, t: g.t, raised: g.stats.raised, opened: g.stats.opened, burst: g.stats.burst, top: g.jars.filter(j => j && j.lv === 3).length, lids: S.lids(g), stats: g.stats, night: g.night };
+  return { win: g.status === 'won', barrel: g.barrel, apm: acts / g.t * 60, t: g.t, raised: g.stats.raised, opened: g.stats.opened, burst: g.stats.burst, top: g.jars.filter(j => j && j.lv === 3).length, lids: S.lids(g), stats: g.stats, night: g.night, points: S.points(g) };
 }
 
 module.exports = { turn, play };
@@ -172,6 +173,6 @@ if (require.main === module) {
     const L = Array.from({ length: N }, (_, i) => play(policy, +level, i + 1, KIT));
     const avg = f => L.reduce((s, x) => s + f(x), 0) / N;
     console.log(`${+level + 1} ${CFG.levels[level].name}`.padEnd(20), policy.padEnd(6), `побед ${(avg(x => +x.win) * 100).toFixed(0)}%`.padEnd(11),
-      `бочек ${avg(x => x.barrel).toFixed(1)}`, `дейст/мин ${avg(x => x.apm).toFixed(0)}`.padEnd(13), `${avg(x => x.t).toFixed(0)} с`, `закатано ${avg(x => x.raised).toFixed(1)}`, `вскрыто ${avg(x => x.opened).toFixed(1)}`, `лопнуло ${avg(x => x.burst).toFixed(1)}`, `засолено ${avg(x => x.stats.salted).toFixed(1)}`, `топил ${avg(x => x.stats.stoked).toFixed(1)}`, `замёрзло ${avg(x => x.stats.frozen).toFixed(1)}`, `украдено ${avg(x => x.stats.stolen).toFixed(1)}`, CFG.levels[level].endless ? `ночей ${avg(x => x.night).toFixed(1)}` : '', CFG.levels[level].dark || CFG.levels[level].dusk ? `под фонарём ${avg(x => x.stats.lamplit).toFixed(1)}, гас ${avg(x => x.stats.blown).toFixed(1)}` : '', CFG.levels[level].cat ? `кот ${avg(x => x.stats.runs).toFixed(1)}, за раз ${avg(x => x.stats.paw).toFixed(1)}` : '', CFG.levels[level].mix.mole ? `заткнул ${avg(x => x.stats.plugged).toFixed(1)}, вылезло ${avg(x => x.stats.crawled).toFixed(1)}` : '', `крышки ${[0, 1, 2].map(i => (avg(x => +x.lids[i]) * 100).toFixed(0)).join('/')}`);
+      `бочек ${avg(x => x.barrel).toFixed(1)}`, `дейст/мин ${avg(x => x.apm).toFixed(0)}`.padEnd(13), `${avg(x => x.t).toFixed(0)} с`, `закатано ${avg(x => x.raised).toFixed(1)}`, `вскрыто ${avg(x => x.opened).toFixed(1)}`, `лопнуло ${avg(x => x.burst).toFixed(1)}`, `засолено ${avg(x => x.stats.salted).toFixed(1)}`, `топил ${avg(x => x.stats.stoked).toFixed(1)}`, `замёрзло ${avg(x => x.stats.frozen).toFixed(1)}`, `украдено ${avg(x => x.stats.stolen).toFixed(1)}`, CFG.levels[level].endless ? `ночей ${avg(x => x.night).toFixed(1)}` : '', CFG.levels[level].dark || CFG.levels[level].dusk ? `под фонарём ${avg(x => x.stats.lamplit).toFixed(1)}, гас ${avg(x => x.stats.blown).toFixed(1)}` : '', CFG.levels[level].cat ? `кот ${avg(x => x.stats.runs).toFixed(1)}, за раз ${avg(x => x.stats.paw).toFixed(1)}` : '', CFG.levels[level].mix.mole ? `заткнул ${avg(x => x.stats.plugged).toFixed(1)}, вылезло ${avg(x => x.stats.crawled).toFixed(1)}` : '', `очков ${avg(x => x.points.sum).toFixed(0)}, за врагов ${avg(x => x.points.foes).toFixed(0)}, серия ${avg(x => x.stats.series).toFixed(1)}`, `крышки ${[0, 1, 2].map(i => (avg(x => +x.lids[i]) * 100).toFixed(0)).join('/')}`);
   }
 }

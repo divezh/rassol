@@ -70,7 +70,7 @@ void main(){ vec4 c = vec4(0.); float w[5] = float[5](.227, .1946, .1216, .054, 
   for (int i = -4; i <= 4; i++) { vec4 q = texture(src, uv + step1 * float(i) * 1.5); c += max(q - cut, 0.) * w[abs(i)]; }
   o = c * (1. + cut * 1.1); }`;
 const GRADE = `#version 300 es
-precision highp float; in vec2 uv; out vec4 o; uniform sampler2D scene, near1, far1; uniform vec4 mood;
+precision highp float; precision highp int; in vec2 uv; out vec4 o; uniform sampler2D scene, near1, far1; uniform vec4 mood;
 void main(){
   vec3 c = texture(scene, uv).rgb;
   c += (texture(near1, uv).rgb * .42 + texture(far1, uv).rgb * vec3(.95, .66, .46)) * (1. - c * .55);
@@ -88,12 +88,14 @@ void main(){
   o = vec4(c + n * .036 * (1. - l * .7), 1.);
 }`;
 
+// Сайт дописывает к адресу скрипта номер сборки. Картинки берутся с ним же, чтобы после обновления браузер не смешал старые с новыми
+const build = new URL(import.meta.url).searchParams.get('v'), asset = name => `assets/${name}${build ? '?v=' + build : ''}`;
 async function load(onProgress) {
   const get = async (url, as) => { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return r[as](); };
   let done = 0; const tick = v => { onProgress(++done / 5 * 0.9); return v; };
   const picture = url => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(url)); i.src = url; });
   const [atlas, puppets, props, set, glow] = await Promise.all([
-    get('assets/atlas.json', 'json').then(tick), picture('assets/puppets.webp').then(tick), picture('assets/props.webp').then(tick), picture('assets/set.webp').then(tick), picture('assets/light.webp').then(tick)]);
+    get(asset('atlas.json'), 'json').then(tick), ...['puppets.webp', 'props.webp', 'set.webp', 'light.webp'].map(name => picture(asset(name)).then(tick))]);
   return { atlas, puppets, props, set, glow };
 }
 

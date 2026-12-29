@@ -3,7 +3,7 @@
 (function (root) {
   'use strict';
 
-  const ROWS = 5, COLS = 9, STEP = 1 / 30, VERSION = 6; // VERSION растёт, когда старое сохранение боя уже не подходит
+  const ROWS = 5, COLS = 9, STEP = 1 / 30, VERSION = 7; // VERSION растёт, когда старое сохранение боя уже не подходит
 
   const CFG = {
     drip: 5, barrel: 5,
@@ -15,6 +15,9 @@
     rot: { time: 26, heal: 9, guard: [1, 0.75, 0.5] },           // заражение от соседней плесени
     burst: { damage: 120 },
     tough: { from: 5, grow: 1.13 },              // долгая зима: после пятой ночи враги каждую ночь крепче на восьмую часть
+    // очки: за каждого врага даётся его pts. Погибший в рассоле стоит вдвое дороже, а если засолить следующего не позже чем через gap секунд, множитель растёт до most.
+    // После победы к ним прибавляются целые бочки и задание режиссёра, в долгой зиме вместо них пережитые ночи
+    points: { gap: 4, most: 5, barrel: 100, task: 300, night: 150 },
     crowd: 5,                                    // за сколько секунд до толпы становится виден её ряд
     zones: [1.15, 1, 0.8],                       // слева у печи тепло, справа у пролома холодно
     mold: { chance: 0.35, spread: 20 },
@@ -58,15 +61,15 @@
         up: [{ cost: 60, hp: 200, burn: 18 }, { cost: 110, hp: 300, burn: 30, open: { damage: 220, chain: true, row: 500 } }] },
     },
     foes: {
-      spore: { name: 'Плесневик', hp: 110,  speed: 0.2,  bite: 20 },
-      frost: { name: 'Мерзляк',   hp: 420,  speed: 0.16, bite: 25, icy: true, charges: true, weak: 'cab' },
-      spiky: { name: 'Ледяной ёж', hp: 220, speed: 0.18, bite: 22, hard: true, icy: true, weak: 'horse' },
-      bee:   { name: 'Мушка',     hp: 70,   speed: 0.4,  bite: 0,  flies: true, lofty: true, weak: 'dill' },
-      puff:  { name: 'Споровик',  hp: 200,  speed: 0.17, bite: 20, splits: true },
-      ghost: { name: 'Сквозняк',  hp: 140,  speed: 0.26, bite: 0,  flies: true, lofty: true, chills: 5, icy: true, weak: 'dill' },
-      yeti:  { name: 'Йети',      hp: 4200, speed: 0.045, bite: 90, boss: true, icy: true },
-      magpie: { name: 'Сорока',   hp: 90,   speed: 0,    bite: 0,  flies: true, thief: true },
-      mole:  { name: 'Крот',      hp: 300,  speed: 0.17, bite: 26, digs: true, shines: true },
+      spore: { name: 'Плесневик', pts: 10, hp: 110,  speed: 0.2,  bite: 20 },
+      frost: { name: 'Мерзляк',   pts: 30, hp: 420,  speed: 0.16, bite: 25, icy: true, charges: true, weak: 'cab' },
+      spiky: { name: 'Ледяной ёж', pts: 25, hp: 220, speed: 0.18, bite: 22, hard: true, icy: true, weak: 'horse' },
+      bee:   { name: 'Мушка',     pts: 15, hp: 70,   speed: 0.4,  bite: 0,  flies: true, lofty: true, weak: 'dill' },
+      puff:  { name: 'Споровик',  pts: 20, hp: 200,  speed: 0.17, bite: 20, splits: true },
+      ghost: { name: 'Сквозняк',  pts: 25, hp: 140,  speed: 0.26, bite: 0,  flies: true, lofty: true, chills: 5, icy: true, weak: 'dill' },
+      yeti:  { name: 'Йети',      pts: 500, hp: 4200, speed: 0.045, bite: 90, boss: true, icy: true },
+      magpie: { name: 'Сорока',   pts: 30, hp: 90,   speed: 0,    bite: 0,  flies: true, thief: true },
+      mole:  { name: 'Крот',      pts: 30, hp: 300,  speed: 0.17, bite: 26, digs: true, shines: true },
     },
     // Мерзляк, раненный наполовину, срывается на бег и сносит первую банку. Останавливают капуста и лужа: в ней он поскользнётся
     rush: { at: 0.5, speed: 5.5, hit: 180, dizzy: 3 },
@@ -184,8 +187,9 @@
       v: VERSION, seed, level, kit, rng: seed | 0, t: 0, status: 'play', salt: lv.salt, barrel: CFG.barrel, kegs: Array(ROWS).fill(true),
       jars: Array(ROWS * COLS).fill(null), mold: Array(ROWS * COLS).fill(null), holes: Array(ROWS * COLS).fill(null), lamp: lv.dark ? lantern() : null, night: 0, dawn: 0,
       foes: [], shots: [], pools: [], queue: [], next: 0, id: 1, storm: 0, warn: 0, logs: lv.logs || 0, heat: 0, events: [],
+      score: 0, series: 0, hot: 0,
       cat: lv.cat ? { on: false, nap: CFG.cat.first, r: 0, x: 0, met: [], n: 0 } : null, broom: 0,
-      stats: { placed: 0, opened: 0, raised: 0, crowned: 0, burst: 0, eaten: 0, killed: 0, earned: 0, cleaned: 0, salted: 0, pickled: 0, stoked: 0, frozen: 0, stolen: 0, returned: 0, chain: 0, lamplit: 0, blown: 0, plugged: 0, crawled: 0, runs: 0, paw: 0, caught: 0 },
+      stats: { placed: 0, opened: 0, raised: 0, crowned: 0, burst: 0, eaten: 0, killed: 0, earned: 0, cleaned: 0, salted: 0, pickled: 0, stoked: 0, frozen: 0, stolen: 0, returned: 0, chain: 0, lamplit: 0, blown: 0, plugged: 0, crawled: 0, runs: 0, paw: 0, caught: 0, series: 0 },
     };
     if (has(g, 'sack')) g.salt += CFG.shelf.things.sack.salt;
     if (has(g, 'logs')) g.logs = Math.min(CFG.stove.most, g.logs + CFG.shelf.things.logs.more);
@@ -217,6 +221,10 @@
     const f = CFG.refund, n = jar.lv - 1;
     return Math.round(spent(g, jar) * (ripe(jar) ? f.from[n] + (f.to[n] - f.from[n]) * Math.min(1, (jar.age - CFG.ripen[n]) / f.time) : f.young));
   }
+
+  // Серия засола: чем больше врагов подряд погибло в рассоле, тем дороже следующий
+  const times = g => (g.hot > 0 ? Math.min(CFG.points.most, g.series + 1) : 1);
+  function streak(g) { g.series = g.hot > 0 ? g.series + 1 : 1; g.hot = CFG.points.gap; g.stats.series = Math.max(g.stats.series, g.series); return times(g); }
 
   function hit(g, foe, damage) {
     if (foe.hp <= 0) return;
@@ -560,14 +568,14 @@
     }
     for (const f of [...g.foes]) {
       if (f.hp > 0 || f.gone) continue;
-      g.stats.killed++;
+      const pts = CFG.foes[f.kind].pts * (f.wet ? streak(g) : 1); g.stats.killed++; g.score += pts;
       const c = Math.floor(f.x); if (f.x >= CFG.dark.stove && under(g, f.row, f.x)) g.stats.lamplit++;
       if (inside(f.row, c) && rnd(g) < CFG.mold.chance) addMold(g, f.row, c);
       emit(g, 'kill', { r: f.row, x: f.x, kind: f.kind, id: f.id });
       if (f.loot) giveBack(g, f);
       if (f.log && g.logs < CFG.stove.most) { g.logs++; emit(g, 'log', { r: f.row, x: f.x }); }
       // засолен: погиб в рассоле и отдал соль
-      if (f.wet) { const salt = Math.min(CFG.brine.most, Math.round(CFG.foes[f.kind].hp * CFG.brine.salt)); g.salt += salt; g.stats.earned += salt; g.stats.salted++; if (CFG.foes[f.kind].boss) g.stats.pickled++; emit(g, 'salted', { r: f.row, x: f.x, salt }); }
+      if (f.wet) { const salt = Math.min(CFG.brine.most, Math.round(CFG.foes[f.kind].hp * CFG.brine.salt)); g.salt += salt; g.stats.earned += salt; g.stats.salted++; if (CFG.foes[f.kind].boss) g.stats.pickled++; emit(g, 'salted', { r: f.row, x: f.x, salt, pts, times: times(g) }); }
       if (CFG.foes[f.kind].splits && !f.wet) emit(g, 'split', { r: f.row, x: f.x });
       if (CFG.foes[f.kind].splits && !f.wet) for (const d of [-1, 1]) spawn(g, 'spore', Math.max(0, Math.min(ROWS - 1, f.row + d)), Math.min(COLS, f.x + 0.2));
     }
@@ -593,7 +601,7 @@
     if (g.warn > 0) { g.warn -= dt; if (g.warn <= 0) { g.warn = 0; g.storm = CFG.storm.len; emit(g, 'storm', {}); } }
     if (g.storm > 0) { g.storm = Math.max(0, g.storm - dt); if (g.lamp) { douse(g); g.lamp.out = Math.max(g.lamp.out, 1); } } // метель задувает фонарь
     if (g.lamp) stepLamp(g, dt);
-    if (g.heat > 0) g.heat = Math.max(0, g.heat - dt);
+    if (g.heat > 0) g.heat = Math.max(0, g.heat - dt); if (g.hot > 0) g.hot = Math.max(0, g.hot - dt);
     for (const p of g.pools) p.t -= dt;
     g.pools = g.pools.filter(p => p.t > 0);
     if (g.next >= g.queue.length && CFG.levels[g.level].endless) night(g, CFG.levels[g.level]);
@@ -627,7 +635,13 @@
   const doneTask = g => { const q = CFG.levels[g.level].task; if (!q) return false; const v = g.stats[q.stat]; return q.least ? v >= q.least : v <= q.most; };
   const lids = g => (CFG.levels[g.level].endless ? CFG.levels[g.level].goals.map(n => g.night > n) : g.status === 'won' ? [true, g.barrel === CFG.barrel, doneTask(g)] : [false, false, false]);
 
-  const api = { ROWS, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx };
+  // Очки за дубль по частям
+  function points(g) {
+    const P = CFG.points, won = g.status === 'won', q = { foes: g.score, kegs: won ? g.barrel * P.barrel : 0, task: won && doneTask(g) ? P.task : 0, nights: CFG.levels[g.level].endless ? (g.night - 1) * P.night : 0 };
+    return { ...q, sum: q.foes + q.kegs + q.task + q.nights };
+  }
+
+  const api = { ROWS, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Rassol = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

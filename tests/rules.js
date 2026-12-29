@@ -1,5 +1,5 @@
-// Проверка правил боя без картинки: node rules.js
-const S=require('../site/sim.js');const {CFG,idx}=S;let bad=0;const ok=(n,v,x='')=>{console.log((v?'ok   ':'FAIL ')+n,x);if(!v)bad++};
+// Проверка правил боя без картинки: node tests/rules.js
+const S=require('../site/sim.js'),P=require('../site/profile.js');const {CFG,idx}=S;let bad=0;const ok=(n,v,x='')=>{console.log((v?'ok   ':'FAIL ')+n,x);if(!v)bad++};
 const at=id=>CFG.levels.findIndex(l=>l.id===id);const mk=(l='boss')=>{const g=S.create({seed:3,level:at(l)});g.queue=[{t:999,kind:'spore',row:0}];g.next=0;g.salt=900;return g};
 const put=(g,k,r,c,lv=1,age=99,x={})=>{g.jars[idx(r,c)]={id:g.id++,kind:k,lv,rot:0,age,hp:CFG.jars[k].tiers[lv-1].hp,cd:0,hurt:0,ice:0,...x};return g.jars[idx(r,c)]};
 const run=(g,s)=>{const e=[];for(let i=0;i<s/S.STEP;i++){S.step(g);e.push(...g.events);g.events.length=0}return e};const foe=(g,k,r,x,m)=>{S.spawn(g,k,r,x,m);return g.foes.at(-1)};
@@ -50,6 +50,27 @@ ok('сметана: кот проснётся вдвое раньше',K('storm'
 {const f=kit=>{const g=K('storm',...kit);const a=foe(g,'spore',2,.4),b=foe(g,'spore',2,5),c=foe(g,'spore',3,5),n=g.barrel;run(g,3);return[a.hp<=0,b.hp<=0,c.hp>0,g.barrel===n,g.broom]};const a=f(['broom']),b=f([]);ok('метла выметает весь ряд и бочки целы',a.join()==='true,true,true,true,0'&&b[1]===false&&b[3]===false,a.join()+' / '+b.join())}
 {const walk=kit=>{const g=K('storm',...kit);const j=put(g,'cuke',2,3,1);g.mold[idx(2,4)]={age:0};run(g,6);return j.rot};const a=walk([]),b=walk(['garlic']);ok('чеснок: банка портится вдвое медленнее',a>0&&Math.abs(a/b-2)<.1,`${a.toFixed(3)} и ${b.toFixed(3)}`)}
 {const g=K('den','wick');const far=(g,r,x)=>{S.carry(g,2,5);run(g,1);g.foes.length=0;const f=foe(g,'spore',r,x);return S.seen(g,f)};ok('новый фитиль: светит шире, но не выше',far(g,2,7.8)&&!far(K('den'),2,7.8)&&!far(g,4,5.5))}}
+// Очки и серия засола
+{const g=mk();foe(g,'spore',2,5).hp=1;foe(g,'frost',1,5).hp=1;for(const f of g.foes)f.hp=0;run(g,.1);ok('очки: за врага даётся его цена',g.score===CFG.foes.spore.pts+CFG.foes.frost.pts&&S.times(g)===1,g.score)}
+{const g=mk();const at=[];g.pools.push({id:1,r:2,c:5,n:1,kind:'cuke',t:30,len:30});for(let i=0;i<6;i++){const f=foe(g,'spore',2,5.5);run(g,.1);f.hp=0;const was=g.score;run(g,.1);at.push(g.score-was)}ok('засол: второй дороже первого, дальше множитель упирается в потолок',at.join()==='20,30,40,50,50,50'&&g.stats.series===6,at.join());
+run(g,CFG.points.gap+.1);ok('серия засола остывает',S.times(g)===1&&g.hot===0);const f=foe(g,'spore',2,5.5);run(g,.1);f.hp=0;const was=g.score;run(g,.1);ok('после паузы серия начинается заново',g.score-was===20&&g.series===1&&g.stats.series===6)}
+{const g=mk();const f=foe(g,'spore',2,.02);run(g,.5);ok('за врага, который добрался до бочек, очков нет',g.barrel===4&&g.score===0)}
+{const g=mk('open');g.score=500;g.barrel=4;g.stats.salted=3;const a=S.points(g);g.status='won';const b=S.points(g);g.status='lost';const c=S.points(g);ok('после победы очки за бочки и задание, после проигрыша нет',a.sum===500&&b.kegs===400&&b.task===300&&b.sum===1200&&c.sum===500,`${a.sum} ${b.sum} ${c.sum}`)}
+{const g=S.create({seed:3,level:at('long')});g.night=6;g.score=1000;g.status='lost';ok('в долгой зиме очки за пережитые ночи',S.points(g).sum===1000+5*CFG.points.night)}
+// Профиль
+{const won=(l,score)=>{const g=S.create({seed:1,level:at(l)});Object.assign(g,{score,status:'won',t:100});Object.assign(g.stats,{killed:9,salted:4,raised:3,opened:2,series:3});return g};const p=P.clean(null,CFG),a=P.add(p,won('cab',900),S);
+ok('победа: очки, рекорд, крышки и счётчики',p.points===1400&&p.best.cab===1400&&p.lids.cab===3&&p.sum.fights===1&&p.sum.wins===1&&p.sum.killed===9&&p.sum.series===3&&a.top&&a.had===0);
+const b=P.add(p,won('cab',100),S);ok('слабый дубль рекорд не портит, но очки копятся',p.best.cab===1400&&p.points===2000&&!b.top&&b.had===1400);
+const g=won('cab',5000);g.status='lost';g.barrel=0;const c=P.add(p,g,S);ok('проигрыш даёт очки, но не рекорд и не крышки',p.points===7000&&p.best.cab===1400&&p.lids.cab===3&&p.sum.wins===2&&!c.top&&c.now.i>c.was.i);
+p.name='Ёж <b>"\u2603';p.face='cab';const q=P.unpack(P.pack(p),CFG);ok('код переноса возвращает тот же профиль',JSON.stringify(q)===JSON.stringify(p));ok('повторная загрузка кода ничего не меняет',JSON.stringify(P.merge(p,q))===JSON.stringify(p));
+const o=P.clean({v:3,points:100,lids:{first:5,cab:4},best:{first:800},sum:{fights:2,nights:7},name:'Другой'},CFG),m=P.merge(p,o);ok('слияние берёт лучшее из двух',m.points===7000&&m.lids.cab===7&&m.lids.first===5&&m.best.first===800&&m.best.cab===1400&&m.sum.nights===7&&m.sum.fights===3&&m.name==='Другой'&&m.face==='cab')}
+{const bad=P.clean({points:'1e99',name:'<img src=x onerror=1>\u202e\n'.repeat(5),face:'yeti',lids:{first:255,__proto__:1,nope:7},best:{cab:-5,first:'12.7'},kit:['sack','sack','<b>',7,'constructor'],sum:{killed:NaN,time:Infinity,x:9}},CFG);
+ok('кривой профиль чинится',bad.points===1e9&&bad.name.length<=P.NAME&&!/[\n\u202e]/.test(bad.name)&&bad.lids.first===7&&!('nope' in bad.lids)&&!('cab' in bad.best)&&bad.best.first===12&&bad.kit.join()==='sack'&&bad.sum.killed===0&&!('x' in bad.sum),JSON.stringify(bad).slice(0,160));
+ok('чужой текст не код профиля',['','привет','RASSOL1.','RASSOL1.@@','RASSOL1.W10=','RASSOL1.bnVsbA=='].every(t=>P.unpack(t,CFG)===null));
+ok('закрытый портрет не поставить',P.clean({points:100,face:'yeti'},CFG).face==='cuke'&&P.clean({points:60000,face:'yeti'},CFG).face==='yeti');
+const all=P.RANKS.flatMap(r=>r.faces);ok('звания растут, портреты не повторяются',P.RANKS.every((r,i)=>!i||r.at>P.RANKS[i-1].at)&&new Set(all).size===all.length&&P.rank(0).i===0&&P.rank(1e9).part===1&&P.rank(700).i===1&&P.rank(699).left===1)}
+{const old={v:3,lids:{first:7,open:1},kit:['sack'],nights:4},p=P.clean(old,CFG);ok('сохранение прошлой версии подхватывается',p.lids.first===7&&p.lids.open===1&&p.kit.join()==='sack'&&p.sum.nights===4&&p.points===0)}
 // Долгая зима
 {const g=S.create({seed:3,level:at('long')});const e=[];let n=0;g.barrels&&0;while(g.night<6&&n++<4000){const w=run(g,.1);e.push(...w);g.foes.length=0;g.holes.fill(null);for(const f of g.foes)f.hp=0}const nights=e.filter(q=>q.type==='night').map(q=>q.n+(q.dark?'т':''));ok('ночи идут одна за другой, третья тёмная',nights.join()==='1,2,3т,4,5,6т'||nights.join()==='2,3т,4,5,6т',nights.join())}
-console.log(bad?`ИТОГ: ${bad} провалов`:'ИТОГ: все правила на месте');process.exitCode=bad?1:0;
+console.log(bad?`ИТОГ: ${bad} провалов`:'ИТОГ: все правила на месте');
+if(bad)process.exitCode=1; // чтобы упавшая проверка остановила выкладку
