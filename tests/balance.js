@@ -7,12 +7,12 @@
 //   hoard: как smart, но никогда не вскрывает: по нему видно, чего стоит вскрытие
 //   nomelt: как smart, но на снеговика не реагирует, пока тот не прижмёт банку
 //   nolamp: как smart, но не трогает фонарь; noplug: как smart, но не затыкает норы; nocat: как smart, но забыл про кота
-// Четвёртым аргументом можно дать вещи из кладовой через запятую: node tests/balance.js 24 13 smart,mono garlic,press
+// Четвёртым аргументом (- значит ничего) можно дать вещи из кладовой через запятую: node tests/balance.js 24 13 smart,mono garlic,press
 'use strict';
 const S = require('../site/sim.js');
 const { ROWS, LEFT, COLS, CFG, idx, rowOf, colOf } = S;
 const N = +process.argv[2] || 200, APM = 30;
-const has = (g, k) => CFG.levels[g.level].jars.includes(k);
+const has = (g, k) => g.deck.includes(k);
 const each = (g, fn) => g.jars.forEach((j, i) => { if (j) fn(j, rowOf(i), colOf(i)); });
 
 function threatened(g, r, c, many = 2) {
@@ -80,7 +80,7 @@ function tryRaise(g, policy) {
   let best = null;
   each(g, (j, r, c) => {
     const why = S.canRaise(g, r, c); if (why && why !== 'salt') return;
-    const base = { cuke: 5, cab: 2.5, horse: g.foes.some(f => f.kind === 'spiky' && f.row === r) ? 6 : 3, dill: g.foes.some(f => CFG.foes[f.kind].flies) ? 4 : 2, honey: 1.5, adj: 0 }[j.kind];
+    const base = { cuke: 5, cab: 2.5, horse: g.foes.some(f => f.kind === 'spiky' && f.row === r) ? 6 : 3, dill: g.foes.some(f => CFG.foes[f.kind].flies) ? 4 : 2, honey: 1.5, adj: 0, mush: 3, apple: 3.5, kvas: 3.5 }[j.kind];
     const v = base + Math.min(3, load(g, r) / 200) - j.lv * 0.5 + (pressed(g, r, c) ? 4 : 0); if (base && (!best || v > best.v)) best = { v, r, c };
   });
   return !!best && !S.raise(g, best.r, best.c);
@@ -108,6 +108,11 @@ function trySave(g) {
 }
 
 function tryPlace(g, basic, only) {
+  if (!only && !basic && !g.offer) for (const [k, most, cols] of [['mush', 4, [-1, 0]], ['kvas', 5, [0, 1, -1]], ['apple', 5, [3, 4, 2]]]) {
+    if (!has(g, k) || g.jars.filter(j => j && j.kind === k).length >= most || (k !== 'mush' && g.t < 25)) continue;
+    const rows = [...Array(ROWS).keys()].filter(r => k === 'mush' || !g.jars.some((j, i) => j && j.kind === k && rowOf(i) === r)).sort((a, b) => load(g, b) - load(g, a));
+    for (const c of cols) for (const r of rows) if (!g.jars[idx(r, c)] && !g.mold[idx(r, c)]) return !S.place(g, k, r, c);
+  }
   const need = r => load(g, r) - 60 * g.jars.reduce((s, j, i) => s + (j && j.kind === 'cuke' && rowOf(i) === r ? [1, 2, 4][j.lv - 1] : 0), 0);
   const rows = [...Array(ROWS).keys()].map(r => [need(r), r]).sort((a, b) => b[0] - a[0]);
   const total = k => g.jars.filter(j => j && j.kind === k).length;
@@ -172,8 +177,8 @@ function turn(g, policy) {
   return tryRaise(g, only ? 'smart' : policy) || tryPlace(g, false, only);
 }
 
-function play(policy, level, seed, kit, day) {
-  const g = S.create(day ? S.daily(day) : { seed, level, kit }); level = g.level;
+function play(policy, level, seed, kit, day, deck) {
+  const g = S.create(day ? S.daily(day) : { seed, level, kit, deck }); level = g.level;
   let budget = 0, acts = 0;
   while (g.status === 'play' && g.t < (CFG.levels[level].endless ? 3000 : 500)) {
     S.step(g); g.events.length = 0;
@@ -185,10 +190,12 @@ function play(policy, level, seed, kit, day) {
 
 module.exports = { turn, play };
 const KIT = process.argv[5] ? process.argv[5].split(',') : [];
+// Пятый аргумент: новые рецепты, которые добавить к банкам сцены, а через минус те, что оставить дома: mush,kvas-honey
+const [ADD, DROP = ''] = (process.argv[6] || '').split('-'), DECK = process.argv[6] && (l => S.pool(l, ADD.split(',')).filter(k => !DROP.split(',').includes(k)));
 if (require.main === module) {
   const only = process.argv[3] === undefined ? Object.keys(CFG.levels) : process.argv[3].split(',');
   for (const level of only) for (const policy of (process.argv[4] || 'stand,open,raise,smart,mono,bombs,cold').split(',').filter(p => p !== 'cold' || CFG.levels[level].logs !== undefined)) {
-    const L = Array.from({ length: N }, (_, i) => play(policy, +level, i + 1, KIT));
+    const L = Array.from({ length: N }, (_, i) => play(policy, +level, i + 1, KIT, '', DECK && DECK(+level)));
     const avg = f => L.reduce((s, x) => s + f(x), 0) / N;
     console.log(`${+level + 1} ${CFG.levels[level].name}`.padEnd(20), policy.padEnd(6), `побед ${(avg(x => +x.win) * 100).toFixed(0)}%`.padEnd(11),
       `бочек ${avg(x => x.barrel).toFixed(1)}`, `дейст/мин ${avg(x => x.apm).toFixed(0)}`.padEnd(13), `${avg(x => x.t).toFixed(0)} с`, `закатано ${avg(x => x.raised).toFixed(1)}`, `вскрыто ${avg(x => x.opened).toFixed(1)}`, `лопнуло ${avg(x => x.burst).toFixed(1)}`, `засолено ${avg(x => x.stats.salted).toFixed(1)}`, `топил ${avg(x => x.stats.stoked).toFixed(1)}`, `замёрзло ${avg(x => x.stats.frozen).toFixed(1)}`, `украдено ${avg(x => x.stats.stolen).toFixed(1)}`, CFG.levels[level].endless ? `ночей ${avg(x => x.night).toFixed(1)}` : '', CFG.levels[level].dark || CFG.levels[level].dusk ? `под фонарём ${avg(x => x.stats.lamplit).toFixed(1)}, гас ${avg(x => x.stats.blown).toFixed(1)}` : '', CFG.levels[level].cat ? `кот ${avg(x => x.stats.runs).toFixed(1)}, за раз ${avg(x => x.stats.paw).toFixed(1)}` : '', CFG.levels[level].mix.mole ? `заткнул ${avg(x => x.stats.plugged).toFixed(1)}, вылезло ${avg(x => x.stats.crawled).toFixed(1)}` : '', `очков ${avg(x => x.points.sum).toFixed(0)}, за врагов ${avg(x => x.points.foes).toFixed(0)}, серия ${avg(x => x.stats.series).toFixed(1)}`, `крышки ${[0, 1, 2].map(i => (avg(x => +x.lids[i]) * 100).toFixed(0)).join('/')}`);

@@ -62,6 +62,9 @@
   // Сколько набрано по заказу вместе с текущим боем
   const got = (q, stats) => (ORDERS[q.k].top ? Math.max(q.have, stats[q.k] || 0) : q.have + (stats[q.k] || 0));
 
+  // Рецепты новых банок, открытые за выполненные заказы
+  const known = (p, CFG) => Object.keys(CFG.jars).filter(k => CFG.jars[k].after <= p.orders.done);
+
   // Дни подряд с победой в вызове дня. Серия жива, пока не пропущен целый день
   const before = date => { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
   const run = (p, today) => (p.day.won === today || p.day.won === before(today) ? p.day.run : 0);
@@ -72,10 +75,11 @@
 
   // Из старого сохранения или чужого кода собирает исправный профиль, всё незнакомое отбрасывает
   function clean(raw, CFG) {
-    const q = obj(raw), p = { v: 3, name: tidy(q.name), face: 'cuke', points: int(q.points), lids: {}, best: {}, kit: [], sum: {}, day: { on: '', best: 0, won: '', run: 0, most: 0 }, orders: { done: 0, next: 0, last: '', list: [] } };
+    const q = obj(raw), p = { v: 3, name: tidy(q.name), face: 'cuke', points: int(q.points), lids: {}, best: {}, kit: [], deck: [], sum: {}, day: { on: '', best: 0, won: '', run: 0, most: 0 }, orders: { done: 0, next: 0, last: '', list: [] } };
     if (faces(p.points).includes(q.face)) p.face = q.face;
     for (const l of CFG.levels) { const lids = int(obj(q.lids)[l.id]) & 7, best = int(obj(q.best)[l.id]); if (lids) p.lids[l.id] = lids; if (best) p.best[l.id] = best; }
     if (Array.isArray(q.kit)) p.kit = [...new Set(q.kit)].filter(k => typeof k === 'string' && Object.hasOwn(CFG.shelf.things, k));
+    if (Array.isArray(q.deck)) p.deck = [...new Set(q.deck)].filter(k => typeof k === 'string' && Object.hasOwn(CFG.jars, k));
     for (const k of [...SUMS, ...TOPS]) p.sum[k] = int(obj(q.sum)[k]);
     p.sum.nights = Math.max(p.sum.nights, int(q.nights)); // раньше рекорд ночей лежал отдельно
     const d = obj(q.day), o = obj(q.orders); for (const k of ['on', 'won']) if (DATE.test(d[k])) p.day[k] = d[k]; for (const k of ['best', 'run', 'most']) p.day[k] = int(d[k]);
@@ -89,6 +93,7 @@
   function add(p, g, S) {
     const lv = S.CFG.levels[g.level], q = S.points(g), won = g.status === 'won', D = S.CFG.day, day = g.day, had = day ? (p.day.on === day ? p.day.best : 0) : p.best[lv.id] || 0, was = rank(p.points);
     const orders = p.orders.list.map(o => ({ ...o, was: o.have, now: Math.min(o.n, got(o, g.stats)) })), ready = orders.filter(o => o.now >= o.n); q.orders = ready.reduce((s, o) => s + o.pay, 0); q.day = 0;
+    const knew = known(p, S.CFG);
     if (day && won && p.day.won < day) { p.day.run = run(p, day) + 1; p.day.won = day; p.day.most = Math.max(p.day.most, p.day.run); q.day = D.prize + D.more * Math.min(D.most, p.day.run - 1); }
     p.points += q.sum + q.orders + q.day;
     for (const k of ['killed', 'salted', 'raised', 'opened']) p.sum[k] += g.stats[k];
@@ -100,7 +105,7 @@
       const lids = (p.lids[lv.id] || 0) | S.lids(g).reduce((m, on, i) => m | (on ? 1 << i : 0), 0); if (lids) p.lids[lv.id] = lids;
     }
     p.orders.list = orders.filter(o => o.now < o.n).map(({ k, n, now, pay }) => ({ k, n, have: now, pay })); if (ready.length) { p.orders.last = ready[ready.length - 1].k; p.orders.done += ready.length; } refill(p);
-    return { ...q, all: q.sum + q.orders + q.day, list: orders, had, top, was, now: rank(p.points) };
+    return { ...q, all: q.sum + q.orders + q.day, list: orders, recipes: known(p, S.CFG).filter(k => !knew.includes(k)), had, top, was, now: rank(p.points) };
   }
 
   // Сливает два профиля: из каждой пары берётся большее, поэтому ничего не теряется и один код можно загружать сколько угодно раз
@@ -108,7 +113,7 @@
     const p = structuredClone(a), rise = (x, y) => { for (const k of Object.keys(y)) x[k] = Math.max(x[k] || 0, y[k]); };
     p.points = Math.max(a.points, b.points); rise(p.best, b.best); rise(p.sum, b.sum);
     for (const k of Object.keys(b.lids)) p.lids[k] = (p.lids[k] || 0) | b.lids[k];
-    if (b.name) p.name = b.name; if (b.points >= a.points) p.face = b.face; if (!p.kit.length) p.kit = [...b.kit];
+    if (b.name) p.name = b.name; if (b.points >= a.points) p.face = b.face; if (!p.kit.length) p.kit = [...b.kit]; if (!p.deck.length) p.deck = [...b.deck];
     const x = p.day, y = b.day, most = Math.max(x.most, y.most); if (y.won > x.won || (y.won === x.won && y.run > x.run)) { x.won = y.won; x.run = y.run; } if (y.on > x.on || (y.on === x.on && y.best > x.best)) { x.on = y.on; x.best = y.best; } x.most = most; if (b.orders.done > p.orders.done) p.orders = structuredClone(b.orders);
     return p;
   }
@@ -120,7 +125,7 @@
     try { const raw = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(code.slice(PREFIX.length)), c => c.charCodeAt(0)))); return raw && typeof raw === 'object' && !Array.isArray(raw) ? clean(raw, CFG) : null; } catch { return null; }
   }
 
-  const api = { ORDERS, ORDER, got, run, RANKS, NAME, rank, faces, tidy, clean, add, merge, pack, unpack };
+  const api = { known, ORDERS, ORDER, got, run, RANKS, NAME, rank, faces, tidy, clean, add, merge, pack, unpack };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RassolProfile = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

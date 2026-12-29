@@ -9,6 +9,9 @@ const ABOUT = { // что делает банка на каждом из трё�
   dill: { up: ['Сбивает летучих в своём ряду и двух соседних.', 'Сбивает двоих за раз.', 'Достаёт любого врага по всему погребу.'], open: 'Сдувает летучих назад, а над лужей они вязнут.' },
   honey: { up: ['Греет клетки вокруг: мороз их не берёт, банки зреют быстрее.', 'Соседи бьют на треть быстрее.', 'Кружочки, пролетая над ним, загораются и бьют вдвое сильнее.'], open: 'Чинит соседние банки, а липкая лужа греет их, как печь.' },
   adj: { up: ['Мина. Пока стоит, ничего не делает.', 'Обжигает всех, кто подошёл вплотную.', 'Жжёт сильнее, а при вскрытии выжигает весь ряд.'], open: 'Взрыв и горящая лужа. Заодно вскрывает все зрелые банки рядом.' },
+  mush: { up: ['Каждые восемь секунд приносят немного соли. Сами не дерутся.', 'Соли вдвое больше.', 'Соли вчетверо больше, чем вначале.'], open: 'Удар слабый, зато на скользкой луже враги почти стоят.' },
+  apple: { up: ['Раз в пять секунд катит яблоко по ряду: оно сбивает всех по очереди и отбрасывает. Мышей тоже.', 'Яблоко почти вдвое тяжелее.', 'Три яблока сразу: по своему ряду и двум соседним.'], open: 'Три яблока катятся по трём рядам.' },
+  kvas: { up: ['Стреляет пробкой навесом туда, где в ряду гуще всего. Достаёт и летучих, а в пене все идут почти вдвое медленнее.', 'Бьёт сильнее, пена держится дольше.', 'Накрывает сразу три ряда.'], open: 'Фонтан пены отбрасывает врагов далеко назад.' },
 };
 const FOES = {
   spore: 'Обычная плесень. Медленно идёт к бочкам и грызёт всё на пути.',
@@ -38,7 +41,7 @@ const THINGS = { // что даёт вещь из кладовой
 };
 
 const TRICKS = { // бабушкины хитрости: что дают, без чисел из правил, но с размером
-  brew: 'Вскрытие бьёт на треть сильнее.', acid: 'Любая лужа ещё и жжёт врагов.', knife: 'Огуречные кружочки бьют на четверть сильнее.', grater: 'Хрен и укроп бьют на четверть сильнее.',
+  brew: 'Вскрытие бьёт на треть сильнее.', acid: 'Любая лужа ещё и жжёт врагов.', knife: 'Огуречные кружочки бьют на четверть сильнее.', grater: 'Все банки, кроме огурца, бьют на четверть сильнее.',
   glass: 'Банки на две пятых крепче.', warm: 'Банки зреют на пятую часть быстрее.', shaker: 'Соль сама прибывает в полтора раза быстрее.', giving: 'Засоленный враг отдаёт вдвое больше соли.',
   hand: 'Закатка дешевле.', mint: 'Кот высыпается на треть быстрее.', sill: 'Враги идут чуть медленнее.', clap: 'Хлопок при закатке отбрасывает дальше и бьёт всех рядом.',
   keg: 'Разбитая бочка снова цела.', broom: 'Выметет первого, кто дойдёт до бочек, со всем его рядом.', logs: 'Полный запас дров у печи.',
@@ -114,7 +117,7 @@ const SFX = {
   salted(e) { const k = 2 ** ((e.times - 2) / 5); tone(1850 * k, 2500 * k, 0.09, 0.06); tone(2500 * k, 3100 * k, 0.12, 0.05, 'sine', 0.07); },
   boss() { tone(70, 34, 0.7, 0.5, 'triangle'); tone(120, 42, 1.4, 0.45, 'sawtooth', 0.75); tone(171, 58, 1.3, 0.2, 'square', 0.75); noise(1.4, 0.4, 420, 160, 0.75); },
   ice() { tone(2100, 3200, 0.14, 0.07); tone(2700, 1800, 0.2, 0.05, 'sine', 0.06); }, snowball() { noise(0.4, 0.15, 900, 300); }, clang() { tone(1750, 1300, 0.08, 0.05, 'square'); },
-  shoot(e) { const n = performance.now(); if (n - lastShot > 90) { lastShot = n; e.kind === 'horse' ? noise(0.1, 0.16, 1700, 500) : tone(520, 260, 0.06, 0.045, 'triangle'); } },
+  shoot(e) { const n = performance.now(); if (n - lastShot > 90) { lastShot = n; e.kind === 'horse' ? noise(0.1, 0.16, 1700, 500) : e.kind === 'kvas' ? (tone(180, 620, 0.07, 0.24), noise(0.12, 0.12, 2600, 1200)) : e.kind === 'apple' ? tone(130, 90, 0.3, 0.16, 'triangle') : tone(520, 260, 0.06, 0.045, 'triangle'); } },
   end() { (g.status === 'won' ? [523, 659, 784, 1046] : [392, 330, 262, 196]).forEach((f, i) => tone(f, f, 0.32, 0.16, 'triangle', i * 0.16)); },
   carry() { tone(620, 480, 0.09, 0.07, 'triangle'); tone(910, 700, 0.12, 0.05, 'triangle', 0.06); noise(0.2, 0.08, 900, 1600); },
   blown() { noise(0.7, 0.35, 1400, 260); tone(420, 120, 0.5, 0.12, 'triangle'); }, relit() { noise(0.18, 0.3, 3200, 1200); tone(300, 520, 0.25, 0.09, 'triangle', 0.08); },
@@ -124,7 +127,7 @@ const SFX = {
   cat() { tone(560, 1050, 0.17, 0.13, 'sawtooth'); tone(1050, 480, 0.34, 0.12, 'sawtooth', 0.17); noise(0.2, 0.12, 900, 2200, 0.3); }, wake() { for (let i = 0; i < 9; i++) noise(0.05, 0.22, 190, 130, i * 0.075); tone(520, 760, 0.16, 0.07, 'triangle', 0.7); },
   paw(e) { if (e.how === 'ouch') { tone(900, 1500, 0.1, 0.16, 'sawtooth'); noise(0.5, 0.3, 5200, 3000, 0.08); } else { noise(0.07, 0.4, 2600, 900); tone(240, 90, 0.12, 0.3, 'triangle'); } },
   broom() { for (let i = 0; i < 5; i++) noise(0.19, 0.4, 900 + i * 300, 2600 + i * 200, i * 0.19); },
-  take() { [392, 523, 659, 988].forEach((f, i) => tone(f, f * 1.01, 0.22, 0.11, 'triangle', i * 0.07)); }, order() { [880, 1175, 1568].forEach((f, i) => tone(f, f, 0.3, 0.08, 'sine', i * 0.09)); }, refill() { tone(300, 620, 0.16, 0.14, 'triangle'); },
+  take() { [392, 523, 659, 988].forEach((f, i) => tone(f, f * 1.01, 0.22, 0.11, 'triangle', i * 0.07)); }, order() { [880, 1175, 1568].forEach((f, i) => tone(f, f, 0.3, 0.08, 'sine', i * 0.09)); }, grow() { tone(980, 1240, 0.07, 0.04); }, plop() { noise(0.16, 0.3, 1900, 500); tone(260, 90, 0.12, 0.18, 'triangle'); }, bonk() { tone(210, 80, 0.11, 0.26, 'triangle'); noise(0.05, 0.2, 900, 400); }, refill() { tone(300, 620, 0.16, 0.14, 'triangle'); },
   no() { tone(170, 130, 0.12, 0.14, 'square'); }, clap() { noise(0.07, 0.5, 2400, 900); tone(900, 300, 0.05, 0.2, 'square'); },
 };
 
@@ -175,6 +178,7 @@ function react(e) {
   if (e.type === 'dig') once('dig', 'Крот вырыл нору! Поставь на неё любую банку, пока оттуда не полезла плесень.', 6000);
   if (e.type === 'plug') fly(e.r, e.c + 0.5, e.how === 'jar' ? 'Заткнул!' : 'Залил!');
   if (e.type === 'flood') { fly(e.r, e.x, 'Буль!'); }
+  if (e.type === 'grow') fly(e.r, e.c + 0.5, '+' + e.salt, 'salt');
   if (e.type === 'refill') { fly(e.r, e.c + 0.5, 'Двойное дно!'); view.react({ ...e, type: 'place' }, g); }
   if (e.type === 'night' && !g.offer) dusk();
   if (e.type === 'wake' && mode === 'play') once('wake', 'Кот выспался! Нажми на него, а потом на ряд, где врагов побольше.', 6000);
@@ -196,7 +200,7 @@ const put = (id, v) => { if (shown[id] !== v) { shown[id] = v; $(id).textContent
 const NEED = { dill: 'Летучих кружочки не достают. Сбивает их только укроп.', horse: 'От ледяного ежа кружочки отскакивают. Поставь в его ряд хрен.', cab: 'Раненый мерзляк разбежится и снесёт первую банку. Удар держит капуста.', brine: 'Кружочки вязнут в снегу. Снеговика топит рассол: вскрой банку, как только вокруг неё замигает рыжее кольцо.' };
 function advise() {
   const list = g.status === 'play' ? S.needs(g) : [], key = list.map(n => n.kind).join(); if (shown.needs === key) return; shown.needs = key;
-  for (const k of CFG.levels[g.level].jars) $('card-' + k)?.classList.toggle('want', list.some(n => n.kind === k));
+  for (const k of g.deck) $('card-' + k)?.classList.toggle('want', list.some(n => n.kind === k));
   const first = list.find(n => !hinted[n.kind]); if (first && mode === 'play') { hinted[first.kind] = 1; toast(NEED[first.kind], '', 5000); }
 }
 // Заказ выполнен прямо в бою: радуемся сразу, а очки запишутся после боя
@@ -220,7 +224,7 @@ function hud() {
   if (shown.p !== p) { shown.p = p; $('fill').style.width = p + '%'; $('wave').setAttribute('aria-valuenow', Math.round(p)); }
   if (shown.lv !== g.level) { shown.lv = g.level; $('marks').innerHTML = lv.big.map(x => `<i style="left:${x * 100}%"></i>`).join('') + (S.plan(g).storms || []).map(t => `<i class="storm" style="left:${t / lv.time * 100}%"></i>`).join(''); }
   const cold = g.storm > 0; if (shown.cold !== cold) { shown.cold = cold; $('frost').className = cold ? 'on' : ''; }
-  for (const k of lv.jars) { const poor = g.salt < CFG.jars[k].cost, el = $('card-' + k); if (el && shown[k] !== poor) { shown[k] = poor; el.classList.toggle('poor', poor); } }
+  for (const k of g.deck) { const poor = g.salt < CFG.jars[k].cost, el = $('card-' + k); if (el && shown[k] !== poor) { shown[k] = poor; el.classList.toggle('poor', poor); } }
 }
 // Очки докручиваются до настоящих, а множитель виден, пока тянется серия засола
 let counted = 0;
@@ -234,13 +238,13 @@ function about(html, ms = 7000) { if (shown.about !== html) { shown.about = html
 function describe(k, ms) { about(k === 'lamp' ? `<b>Фонарь</b><span>${LAMP}</span>` : k === 'cat' ? `<b>Кот</b><span>${CAT}</span>` : `<b>${CFG.jars[k].name}</b><span><em>Стоит:</em> ${ABOUT[k].up[0]}</span><span><em>Вскрыть:</em> ${ABOUT[k].open}</span>`, ms); }
 function choose(k) {
   if (k === 'cat') { if (S.canCat(g)) { if (mode === 'play' && !g.cat.on) { SFX.no(); toast(`Кот ещё спит, осталось ${Math.ceil(g.cat.nap)} с. У горячей печи он выспится втрое быстрее.`, '', 2800); } return; } }
-  else if (k !== 'lamp') jarPick = k; else if (!g.lamp) return;
-  pick = k; dismiss(); for (const q of [...CFG.levels[g.level].jars, 'lamp', 'cat']) $('card-' + q)?.setAttribute('aria-pressed', q === k);
+  else if (k !== 'lamp') { if (!g.deck.includes(k)) k = g.deck[0]; jarPick = k; } else if (!g.lamp) return;
+  pick = k; dismiss(); for (const q of [...g.deck, 'lamp', 'cat']) $('card-' + q)?.setAttribute('aria-pressed', q === k);
   describe(k);
 }
 function cards() {
-  shown = {}; $('stoke').hidden = CFG.levels[g.level].logs === undefined; $('cards').innerHTML = CFG.levels[g.level].jars.map((k, i) => `<button class="card" id="card-${k}" aria-label="${CFG.jars[k].name}, ${CFG.jars[k].cost} соли" title="Клавиша ${i + 1}"><img src="${pics[k]}" alt=""><div><b>${CFG.jars[k].name}</b><span>${CFG.jars[k].cost}</span></div></button>`).join('') + `<button class="card lamp" id="card-lamp" aria-label="Фонарь" title="Клавиша L" hidden><img src="${pics.lantern}" alt=""><div><b>Фонарь</b></div></button>` + (g.cat ? `<button class="card cat" id="card-cat" aria-label="Кот" title="Клавиша C"><img src="${pics['cat.nap']}" alt=""><div><b>Кот</b><span id="cat-nap"></span></div></button>` : '');
-  for (const k of [...CFG.levels[g.level].jars, 'lamp', ...(g.cat ? ['cat'] : [])]) { const e = $('card-' + k); e.onclick = () => choose(k); e.onpointerenter = q => { if (q.pointerType === 'mouse') describe(k, 60000); }; e.onpointerleave = q => { if (q.pointerType === 'mouse') describe(pick, 1500); }; } $('nights').hidden = !CFG.levels[g.level].endless;
+  shown = {}; $('stoke').hidden = CFG.levels[g.level].logs === undefined; $('cards').innerHTML = g.deck.map((k, i) => `<button class="card" id="card-${k}" aria-label="${CFG.jars[k].name}, ${CFG.jars[k].cost} соли" title="Клавиша ${i + 1}"><img src="${pics[k]}" alt=""><div><b>${CFG.jars[k].name}</b><span>${CFG.jars[k].cost}</span></div></button>`).join('') + `<button class="card lamp" id="card-lamp" aria-label="Фонарь" title="Клавиша L" hidden><img src="${pics.lantern}" alt=""><div><b>Фонарь</b></div></button>` + (g.cat ? `<button class="card cat" id="card-cat" aria-label="Кот" title="Клавиша C"><img src="${pics['cat.nap']}" alt=""><div><b>Кот</b><span id="cat-nap"></span></div></button>` : '');
+  for (const k of [...g.deck, 'lamp', ...(g.cat ? ['cat'] : [])]) { const e = $('card-' + k); e.onclick = () => choose(k); e.onpointerenter = q => { if (q.pointerType === 'mouse') describe(k, 60000); }; e.onpointerleave = q => { if (q.pointerType === 'mouse') describe(pick, 1500); }; } $('nights').hidden = !CFG.levels[g.level].endless;
 }
 // ---------- что делать с банкой ----------
 const WHY = { ice: 'Замёрзла. Оттает сама или рядом со сбитнем.', mold: 'Тут плесень. Вскрой рядом зрелую банку, рассол её смоет.', fresh: 'Ещё дозревает. Жди жёлтого кольца.' };
@@ -325,9 +329,14 @@ function jobs() {
   return `<button class="who" id="orders" aria-label="Заказы. ${text}: ${o.have} из ${o.n}"><img src="${pics.press}" alt=""><span><b>Заказы</b><em>${text}</em>${bar(o.have / o.n)}<small>${o.have} из ${o.n}</small></span></button>`;
 }
 const order = (o, live) => { const have = live ? o.now : o.have, ready = have >= o.n; return `<li class="${ready ? 'on' : ''}"><span>${P.ORDERS[o.k].text}${P.ORDERS[o.k].top ? ', лучший бой' : ''}</span><b>${ready ? `+${o.pay}` : `${num(have)} из ${num(o.n)}`}</b><i class="bar"><u style="width:${((live ? o.was : have) / o.n * 100).toFixed(1)}%"${live ? ` data-to="${(have / o.n * 100).toFixed(1)}%"` : ''}></u></i></li>`; };
+// Следующий рецепт за заказы
+function recipe() {
+  const n = saved.orders.done, k = S.recipes.find(k => CFG.jars[k].after > n);
+  return `<div class="pair recipes">${S.recipes.map(k => row(pics[k], CFG.jars[k].name, [ABOUT[k].up[0], ...(CFG.jars[k].after > n ? [`<i class="gold">Ещё заказов: ${CFG.jars[k].after - n}</i>`] : [])], CFG.jars[k].after > n ? 'shut' : '')).join('')}</div>${k ? '' : '<p>Все новые рецепты уже твои.</p>'}`;
+}
 function orders() {
   const n = saved.orders.done, left = P.ORDER.round - n % P.ORDER.round;
-  show(`<div class="clap"></div><h2><small>Выполнено: ${num(n)}</small>Заказы</h2><p>Копятся сами из боя в бой, даже если дубль запорот. За каждый дают очки, а на его место сразу приходит новый.</p><ul class="orders page">${saved.orders.list.map(o => order(o)).join('')}</ul>
+  show(`<div class="clap"></div><h2><small>Выполнено: ${num(n)}</small>Заказы</h2><p>Копятся сами из боя в бой, даже если дубль запорот. За каждый дают очки, а на его место сразу приходит новый. Выполненные заказы открывают рецепты новых банок.</p><ul class="orders page">${saved.orders.list.map(o => order(o)).join('')}</ul>${recipe()}
     <p class="fine">${n < P.ORDER.round * P.ORDER.most ? `Ещё заказов до следующего круга: ${left}. Там цели больше, но и платят щедрее.` : 'Последний круг: цели и плата уже самые большие.'}</p><div class="go"><button class="main" id="tomenu">К сценам</button></div>`);
 }
 
@@ -347,7 +356,7 @@ function daily() {
   g = S.create(q); view.reset(); cards(); choose('cuke'); mode = 'brief'; hover = null; const [, m, d] = date.split('-').map(Number);
   show(`<div class="clap"></div><h2><small>Вызов дня, ${d} ${MONTHS[m - 1]}${saved.day.on === date ? `, рекорд ${num(saved.day.best)}` : ''}</small>${lv.name}</h2>
     <p>Сегодня этот бой у всех одинаковый. Переиграть можно сколько угодно раз, завтра будет другой.</p>
-    <div class="pair">${q.twist.map(k => row(pics[WPIC[k]], CFG.twists[k].name, [TWISTS[k]], 'bad')).join('')}${Object.keys(q.tricks).map(k => row(pics[TPIC[k]], CFG.tricks[k].name, [TRICKS[k]], 'good')).join('')}</div>
+    <div class="pair">${q.twist.map(k => row(pics[WPIC[k]], CFG.twists[k].name, [TWISTS[k]], 'bad')).join('')}${Object.keys(q.tricks).map(k => row(pics[TPIC[k]], CFG.tricks[k].name, [TRICKS[k]], 'good')).join('')}${q.deck.filter(k => CFG.jars[k].after).map(k => row(pics[k], `В гостях: ${CFG.jars[k].name.toLowerCase()}`, [ABOUT[k].up[0]], 'good')).join('')}</div>
     <p class="streak">${won ? `<strong>Сегодня снято.</strong> Дней подряд: ${run}. Теперь можно бить рекорд.` : `За первую победу <strong>+${num(prize)} очков</strong>. ${run ? `Дней подряд: ${run}, не прерви серию.` : 'Каждый следующий день подряд приносит на 100 больше.'}`}</p>
     <ul class="goals">${[...GOALS, lv.task.text].map(t => `<li><u></u>${t}</li>`).join('')}</ul><div class="go"><button class="main" id="start">Мотор!</button><button id="tomenu">К сценам</button></div>`);
 }
@@ -397,7 +406,7 @@ function scored(q) {
   const parts = [['враги', q.foes], ['целые бочки', q.kegs], ['задание', q.task], ['ночи', q.nights]].filter(([, n]) => n).map(([name, n]) => `${name} ${num(n)}`).join(', '), up = q.now.i > q.was.i, open = up ? P.RANKS.slice(q.was.i + 1, q.now.i + 1).flatMap(r => r.faces) : [];
   const record = q.top ? (q.had ? `<strong>Новый рекорд!</strong> Прошлый был ${num(q.had)}.` : g.day ? '' : '<strong>Первый рекорд этой сцены.</strong>') : q.had ? `Рекорд ${g.day ? 'дня' : 'сцены'}: ${num(q.had)}.` : '';
   return `<div class="scored"><p class="sum"><b id="sum">${num(q.sum)}</b> очков</p><p>${parts ? parts[0].toUpperCase() + parts.slice(1) + '. ' : ''}${record}</p>${q.day ? `<p class="streak"><strong>+${num(q.day)}</strong> за вызов дня. Дней подряд: ${saved.day.run}.</p>` : ''}
-    <ul class="orders" aria-label="Заказы">${q.list.map(o => order(o, true)).join('')}</ul>
+    <ul class="orders" aria-label="Заказы">${q.list.map(o => order(o, true)).join('')}</ul>${q.recipes.length ? `<div class="pair gift">${q.recipes.map(k => row(pics[k], `Новый рецепт: ${CFG.jars[k].name}`, [ABOUT[k].up[0]])).join('')}</div>` : ''}
     <div class="rank"><img src="${pics[up ? open[0] : saved.face]}" alt=""><div><b>${up ? `Новое звание: ${q.now.name}` : q.now.name}</b>${bar(up ? 0 : q.was.part)}<small>${ahead(q.now)}${open.length ? `. ${open.length > 1 ? 'Открыты портреты' : 'Открыт портрет'}: ${open.map(faceName).join(', ').toLowerCase()}` : ''}</small></div></div></div>`;
 }
 // Счётчик докручивается, полоска звания доезжает до нового места
@@ -424,10 +433,29 @@ function thingText(kit, k) {
 }
 function takeThing(k) {
   const kit = kitFor(g.level), free = opened(k) && S.useful(g.level, k);
-  if (free) { saved.kit = [...saved.kit.filter(q => !S.useful(g.level, q)), ...(kit.includes(k) ? kit.filter(q => q !== k) : [...kit, k].slice(-CFG.shelf.slots))]; store(); deal(g.level, g.seed); for (const b of $('shelf').querySelectorAll('button')) b.setAttribute('aria-pressed', g.kit.includes(b.dataset.thing)); } else SFX.no();
+  if (free) { saved.kit = [...saved.kit.filter(q => !S.useful(g.level, q)), ...(kit.includes(k) ? kit.filter(q => q !== k) : [...kit, k].slice(-CFG.shelf.slots))]; store(); deal(g.level, g.seed, g.deck); for (const b of $('shelf').querySelectorAll('button')) b.setAttribute('aria-pressed', g.kit.includes(b.dataset.thing)); } else SFX.no();
   $('thing').innerHTML = thingText(g.kit, k);
 }
-const deal = (level, seed = Math.floor(Math.random() * 1e9)) => { g = S.create({ seed, level, kit: kitFor(level) }); };
+// Набор банок на бой. Прошлый выбор помнится, а пустые места добираются сами
+const poolFor = level => S.pool(level, P.known(saved, CFG));
+function deckFor(level) { const all = poolFor(level); if (all.length <= CFG.deck.slots) return all; const mine = [...saved.deck.filter(k => all.includes(k)), ...all.filter(k => !saved.deck.includes(k))].slice(0, CFG.deck.slots); return all.filter(k => mine.includes(k)); }
+const deal = (level, seed = Math.floor(Math.random() * 1e9), deck = deckFor(level)) => { g = S.create({ seed, level, kit: kitFor(level), deck }); };
+// Полка с банками показывается, когда есть новые рецепты: лишние остаются дома
+function rack() {
+  const all = poolFor(g.level); if (all.length === CFG.levels[g.level].jars.length) return '';
+  return `<b>${all.length > CFG.deck.slots ? `Возьми с собой ${CFG.deck.slots} банок из ${all.length}` : 'С собой берёшь'}</b><div class="things rack">${all.map(k => `<button data-jar="${k}" aria-pressed="${g.deck.includes(k)}" aria-label="${CFG.jars[k].name}"><img src="${pics[k]}" alt="">${CFG.jars[k].after ? '<small class="new">Новая</small>' : ''}</button>`).join('')}</div><p id="jartext">${rackText()}</p>`;
+}
+// Кому из врагов сцены в этом наборе нечем ответить
+function rackText(k) {
+  const mix = Object.keys(CFG.levels[g.level].mix), bare = [...new Set(mix.map(f => CFG.foes[f].weak).filter(w => w && !g.deck.includes(w) && CFG.levels[g.level].jars.includes(w)))].map(w => `«${CFG.jars[w].name}»: ${mix.filter(f => CFG.foes[f].weak === w).map(f => CFG.foes[f].name.toLowerCase()).join(', ')}`);
+  return (k ? `<strong>${CFG.jars[k].name}</strong>. ${ABOUT[k].up[0]} ` : '') + (g.deck.length < CFG.deck.slots && poolFor(g.level).length > g.deck.length ? `Свободных мест: ${Math.min(CFG.deck.slots, poolFor(g.level).length) - g.deck.length}. ` : '') + (bare.length ? `<i class="red">Дома осталось то, что нужно против гостей. ${bare.join('; ')}.</i>` : k ? '' : 'Нажми на банку, чтобы убрать её или взять.');
+}
+function takeJar(k) {
+  const on = g.deck.includes(k), deck = on ? g.deck.filter(q => q !== k) : poolFor(g.level).filter(q => q === k || g.deck.includes(q));
+  if (!deck.length || deck.length > CFG.deck.slots) { SFX.no(); $('jartext').textContent = deck.length ? 'Мест больше нет. Сначала убери какую-нибудь банку.' : 'Совсем без банок не пустим.'; return; }
+  saved.deck = [...deck, ...saved.deck.filter(q => !poolFor(g.level).includes(q))]; store(); deal(g.level, g.seed, deck); cards(); choose(g.deck[0]);
+  for (const b of $('rack').querySelectorAll('button')) b.setAttribute('aria-pressed', g.deck.includes(b.dataset.jar)); $('jartext').innerHTML = rackText(k);
+}
 function brief(level) {
   deal(level); view.reset(); cards(); const lv = CFG.levels[level]; choose(lv.fresh || 'cuke'); mode = 'brief'; hover = null;
   // новая банка показана сразу на всех уровнях: видно, ради чего её растить
@@ -447,7 +475,7 @@ function brief(level) {
   }[lv.id] || [];
   const foe = lv.foe || (level === 0 && 'spore'), bad = foe && row(pics[foe], CFG.foes[foe].name, [FOES[foe]]);
   const goals = `<ul class="goals">${(lv.endless ? lv.goals.map(n => `Продержись ${n} ночей`) : [...GOALS, lv.task.text]).map((text, i) => `<li class="${mask(level) >> i & 1 ? 'on' : ''}"><u></u>${text}</li>`).join('')}</ul>`;
-  show(`<div class="clap"></div><h2><small>${lv.endless ? 'Сцена без конца' : `Сцена ${level + 1}`}${saved.best[lv.id] ? `, рекорд ${num(saved.best[lv.id])}` : ''}</small>${lv.name}</h2><div class="pair">${[jar, ...news, bad].filter(Boolean).join('')}</div>${goals}<section id="shelf">${shelf()}</section><div class="go"><button class="main" id="start">Мотор!</button><button id="tomenu">К сценам</button></div>`);
+  show(`<div class="clap"></div><h2><small>${lv.endless ? 'Сцена без конца' : `Сцена ${level + 1}`}${saved.best[lv.id] ? `, рекорд ${num(saved.best[lv.id])}` : ''}</small>${lv.name}</h2><div class="pair">${[jar, ...news, bad].filter(Boolean).join('')}</div>${goals}<section id="rack" class="shelf">${rack()}</section><section id="shelf" class="shelf">${shelf()}</section><div class="go"><button class="main" id="start">Мотор!</button><button id="tomenu">К сценам</button></div>`);
 }
 function start() {
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch { ac = null; }
@@ -488,9 +516,9 @@ function pause(on = mode === 'play') {
 
 $('sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), tomenu: menu, next: () => brief(g.level + 1), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
+  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.jar) takeJar(b.dataset.jar); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), tomenu: menu, next: () => brief(g.level + 1), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
 });
-for (const type of ['pointerover', 'focusin']) $('sheet').addEventListener(type, e => { const k = e.target.closest('button')?.dataset.thing; if (k && (type === 'focusin' || e.pointerType === 'mouse')) $('thing').innerHTML = thingText(g.kit, k); });
+for (const type of ['pointerover', 'focusin']) $('sheet').addEventListener(type, e => { const k = e.target.closest('button')?.dataset.thing; if (k && (type === 'focusin' || e.pointerType === 'mouse')) $('thing').innerHTML = thingText(g.kit, k); const j = e.target.closest('button')?.dataset.jar; if (j && (type === 'focusin' || e.pointerType === 'mouse')) $('jartext').innerHTML = rackText(j); });
 $('sheet').addEventListener('input', e => { if (e.target.id === 'name') { saved.name = P.tidy(e.target.value); store(); } });
 $('pause').onclick = () => pause();
 $('speed').onclick = e => { speed = speed === 1 ? 2 : 1; e.currentTarget.setAttribute('aria-pressed', speed === 2); };
@@ -510,7 +538,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   if (e.target.matches?.('input,textarea')) { if (e.key === 'Enter' && e.target.id === 'name') e.target.blur(); return; } // печатают имя или код, а не играют
   if (mode === 'trick') { if (g.offer[+e.key - 1]) takeTrick(g.offer[+e.key - 1]); return; }
-  const k = CFG.levels[g.level].jars[+e.key - 1]; if (k && mode === 'play') return choose(k);
+  const k = g.deck[+e.key - 1]; if (k && mode === 'play') return choose(k);
   if (e.key === 'Escape' && picked) { e.preventDefault(); dismiss(); return cv.focus({ preventScroll: true }); }
   if (e.code === 'KeyL' && mode === 'play' && g.lamp) return choose(pick === 'lamp' ? jarPick : 'lamp');
   if (e.code === 'KeyC' && mode === 'play' && g.cat && !e.ctrlKey && !e.metaKey) return choose(pick === 'cat' ? jarPick : 'cat');

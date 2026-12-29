@@ -13,7 +13,7 @@ const KEG = LEFT - 0.42;                    // бочки стоят в ряд �
 
 // Рост кукол на переднем плане, в точках декорации
 const TALL = {
-  cuke: 122, cab: 126, horse: 152, dill: 150, honey: 134, adj: 132,
+  cuke: 122, cab: 126, horse: 152, dill: 150, honey: 134, adj: 132, mush: 104, apple: 124, kvas: 144,
   spore: 108, frost: 146, spiky: 106, bee: 88, puff: 122, ghost: 128, yeti: 330, magpie: 118,
   barrel: 108, ice: 138, mole: 132, cat: 122, snowman: 158, mouse: 70,
 };
@@ -306,13 +306,13 @@ export async function createView(canvas, onProgress) {
   const act = (len, draw, d = 9, wait = 0) => acts.push({ t: -wait, len, draw, d });
   // Всплеск рассола: брызги летят в камеру, а на полу остаётся лужа
   function splash(kind, d, c, size, stay) {
-    const f = frames['splash.' + kind] || frames['splash.cuke'], mid = { ...f, ax: f.w / 2, ay: f.h / 2 }, tilt = rand(-3, 3), cs = Math.cos(tilt), sn = Math.sin(tilt);
+    const f = frames['splash.' + (SPLASH[kind] || kind)] || frames['splash.cuke'], mid = { ...f, ax: f.w / 2, ay: f.h / 2 }, tilt = rand(-3, 3), cs = Math.cos(tilt), sn = Math.sin(tilt);
     act(0.5, k => { const [x, y, q] = spot(d, c, 0.5), s = size * CELL * q * big / f.w * (0.3 + 0.8 * ease(Math.min(1, k * 3))), [l, r] = light(d, c); put(mid, x, y, s, s, { rot: tilt, alpha: clamp((1 - k) / 0.4, 0, 1), left: l, right: r }); }, d + 0.4);
     act(0.35, k => { const [x, y, q] = spot(d, c, 0.4); shape('soft', x, y, size * CELL * 2 * q, size * CELL * 1.5 * q, kind === 'adj' ? [1, 0.45, 0.12] : [1, 0.9, 0.62], (1 - k) * 0.55, { add: 1 }); }, d + 0.5);
     if (stay) act(5, k => { const n = size * 0.36 * (0.5 + 0.5 * ease(Math.min(1, k * 16))), [l, r] = light(d, c), p = []; for (const [a, b] of [[-n, -n], [n, -n], [-n, n], [n, n]]) p.push(...spot(d + a * sn + b * cs, c + a * cs - b * sn).slice(0, 2)); quad(p, f.uv, l, r, clamp((1 - k) * 2.2, 0, 1) * 0.85, f.page); }, -1, 0.06);
   }
   // Лужи: от каждой вскрытой банки своя. Держатся, пока действуют, и к концу подсыхают
-  const POOL = { cuke: [0.6, 1, 0.45], cab: [1, 0.9, 0.55], horse: [1, 1, 0.9], dill: [0.5, 1, 0.6], honey: [1, 0.7, 0.2], adj: [1, 0.35, 0.1] };
+  const POOL = { cuke: [0.6, 1, 0.45], cab: [1, 0.9, 0.55], horse: [1, 1, 0.9], dill: [0.5, 1, 0.6], honey: [1, 0.7, 0.2], adj: [1, 0.35, 0.1], mush: [0.95, 0.9, 0.75], apple: [1, 0.8, 0.3], kvas: [1, 0.72, 0.35] };
   function drawPool(p) {
     const f = frames['pool.' + p.kind], age = p.len - p.t, on = ease(clamp(age * 5, 0, 1)) * clamp(p.t / 1.4, 0, 1), d = p.r + 0.5, c = p.c + 0.5, hot = CFG.jars[p.kind].pool.burn;
     for (let r = Math.max(0, p.r - p.n); r <= Math.min(ROWS - 1, p.r + p.n); r++) for (let q = Math.max(LEFT, p.c - p.n); q <= Math.min(COLS - 1, p.c + p.n); q++) tile(r, q, POOL[p.kind], (hot ? 0.13 : 0.085) * on, 1);
@@ -347,7 +347,7 @@ export async function createView(canvas, onProgress) {
     const out = [], n = kind === 'open' && lv === 3 ? 2 : 1, long = c + (lv > 1 ? 2 : 1);
     for (let a = 0; a < ROWS; a++) for (let b = LEFT; b < COLS; b++) {
       const close = Math.abs(a - r) <= n && Math.abs(b - c) <= n;
-      if (kind === 'cuke' ? a === r && b >= c : kind === 'horse' ? (lv === 3 ? Math.abs(a - r) <= 1 && b >= c - 1 : a === r && b >= c) && b <= long : kind === 'dill' ? lv === 3 || (Math.abs(a - r) <= 1 && b >= c) : kind === 'cab' ? a === r && b === c : close) out.push([a, b]);
+      if (kind === 'cuke' ? a === r && b >= c : kind === 'horse' ? (lv === 3 ? Math.abs(a - r) <= 1 && b >= c - 1 : a === r && b >= c) && b <= long : kind === 'dill' ? lv === 3 || (Math.abs(a - r) <= 1 && b >= c) : kind === 'cab' || kind === 'mush' ? a === r && b === c : kind === 'apple' || kind === 'kvas' ? Math.abs(a - r) <= (lv === 3 ? 1 : 0) && b >= c + (kind === 'kvas') : close) out.push([a, b]);
     }
     return out;
   }
@@ -700,6 +700,9 @@ export async function createView(canvas, onProgress) {
     drawCat(g, dt, pick); if (g.broom > 0) drawBroom();
     for (const w of dying) later(w.row + FEET + 0.01, () => drawDying(w));
     for (const s of g.shots) later(s.row + FEET + 0.03, () => { const f = frames.slice, d = s.row + FEET, [x, y, k] = spot(d, s.x, 0.42), z = 30 / f.h * k * big, [l, e] = light(d, s.x), [bx, by] = spot(d, s.x); shape('soft', bx, by, 30 * k, 11 * k, [0.04, 0.02, 0.05], 0.4); if (s.fire) { shape('soft', x - 22 * k, y, 120 * k, 54 * k, [1, 0.42, 0.08], 0.85, { add: 1 }); if (Math.random() < 0.5) flame(d, s.x - 0.2, 0.42, 1); } else shape('soft', x - 18 * k, y, 58 * k, 16 * k, [0.75, 1, 0.45], 0.16, { add: 1 }); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, z, z, { rot: s.x * 5, left: s.fire ? [1.5, 0.95, 0.5] : l, right: s.fire ? [1.4, 0.7, 0.3] : e }); });
+    // пробка летит по дуге, яблоко катится и крутится
+    for (const q of g.lobs) { const p = Math.min(1, q.t / q.len), c = mix(q.from, q.x, p), d = q.r + FEET; later(d + 0.04, () => { const f = frames.cork, z = 0.9 * (1 - p) + 0.1 + Math.sin(p * 3.14) * 1.5, [x, y, k] = spot(d, c, z), [bx, by] = spot(d, c), s = 34 / f.w * k * big, [l, e] = light(d, c); shape('soft', bx, by, 40 * k, 14 * k, [0.04, 0.02, 0.05], 0.45); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, s, s, { rot: p * 11, left: l, right: e }); }); if (Math.random() < 0.6) spray('#soft', d, c - 0.1, 0.9 * (1 - p) + 0.1 + Math.sin(p * 3.14) * 1.5, 1, { v: 0.2, up: 0.1, g: 2, s0: 0.08, s1: 0.16, life: 0.4, alpha: 0.6, cols: [[1, 0.94, 0.8]] }); }
+    for (const q of g.rolls) { const d = q.row + FEET; later(d + 0.02, () => { const f = frames.fruit, [x, y, k] = spot(d, q.x, 0.22), [bx, by] = spot(d, q.x), s = 52 / f.h * k * big, [l, e] = light(d, q.x); shape('soft', bx, by, 58 * k, 18 * k, [0.04, 0.02, 0.05], 0.55); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y - Math.abs(Math.sin(q.x * 3)) * 5 * k, s, s, { rot: q.x * 4.2, left: l, right: e }); }); if (Math.random() < 0.3) spray('smoke', d, q.x - 0.25, 0.05, 1, { v: 0.2, up: 0.4, g: 0, s0: 0.07, s1: 0.14, grow: 1, life: 0.5, alpha: 0.35 }); }
     for (let i = acts.length - 1; i >= 0; i--) { const a = acts[i]; a.t += dt; if (a.t >= a.len) { acts.splice(i, 1); a.done?.(); } else if (a.t >= 0) later(a.d < 0 ? -60 : a.d, () => a.draw(a.t / a.len)); }
     if (hover && pick === 'lamp' && !chosen) later(8, () => { const f = frames.lantern, [x, y, k] = spot(hover.r + 0.5, hover.c + 0.5, 1.62), q = 58 / f.w * k * big; put({ ...f, ax: f.w / 2 }, x, y + Math.sin(t * 4) * 2, q, q, { alpha: 0.5 }); });
     else if (hover && pick === 'cat') { if (!chosen) later(hover.r + FEET + 0.05, () => { const [x, y, k] = spot(hover.r + FEET, 0.6), s = unit('cat') * LONG * k * big; put(frames['cat.run'], x, y + Math.sin(t * 4) * 2, s, s, { alpha: 0.5 }); }); }
@@ -719,7 +722,8 @@ export async function createView(canvas, onProgress) {
 
   // ---------- события боя ----------
   const GORE = { mole: [[0.16, 0.15, 0.17], [0.95, 0.78, 0.2], [0.9, 0.55, 0.55]], magpie: [[0.12, 0.13, 0.2], [0.95, 0.95, 1], [0.2, 0.4, 0.8]], spore: [[0.42, 0.62, 0.2], [0.3, 0.46, 0.14]], frost: [[0.7, 0.86, 1], [0.45, 0.7, 0.95]], spiky: [[0.6, 0.8, 1], [0.36, 0.52, 0.85]], bee: [[0.7, 0.12, 0.1], [0.2, 0.16, 0.18]], puff: [[0.55, 0.36, 0.72], [0.9, 0.86, 0.95]], ghost: [[0.92, 0.96, 1]], snowman: [[1, 1, 1], [0.82, 0.92, 1]], mouse: [[0.46, 0.46, 0.5], [0.95, 0.62, 0.62]], yeti: [[1, 1, 1], [0.8, 0.88, 1]] };
-  const DROPS = { cuke: [[0.5, 0.72, 0.2], [0.72, 0.85, 0.36]], cab: [[0.95, 0.9, 0.7], [1, 0.55, 0.2]], horse: [[1, 0.97, 0.88], [0.5, 0.75, 0.3]], dill: [[0.4, 0.66, 0.24], [0.62, 0.82, 0.4]], honey: [[1, 0.66, 0.12], [0.85, 0.45, 0.06]], adj: [[0.9, 0.14, 0.06], [1, 0.5, 0.1]] };
+  const DROPS = { cuke: [[0.5, 0.72, 0.2], [0.72, 0.85, 0.36]], cab: [[0.95, 0.9, 0.7], [1, 0.55, 0.2]], horse: [[1, 0.97, 0.88], [0.5, 0.75, 0.3]], dill: [[0.4, 0.66, 0.24], [0.62, 0.82, 0.4]], honey: [[1, 0.66, 0.12], [0.85, 0.45, 0.06]], adj: [[0.9, 0.14, 0.06], [1, 0.5, 0.1]], mush: [[0.95, 0.88, 0.72], [0.7, 0.55, 0.38]], apple: [[0.9, 0.25, 0.12], [0.98, 0.82, 0.3]], kvas: [[0.96, 0.88, 0.68], [0.6, 0.32, 0.1]] };
+  const SPLASH = { mush: 'cab', apple: 'honey', kvas: 'honey' }; // у новых банок лужа от похожего рассола
   // Вещь перелетает по дуге из одной точки сцены в другую
   function toss(name, size, from, to, len, done) {
     const f = frames[name]; act(len, k => { const [ax, ay] = spot(...from), [bx, by, m] = spot(...to), s = size / f.w * m * big, [l, r] = light(from[0], mix(from[1], to[1], k)); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, mix(ax, bx, k), mix(ay, by, k) - Math.sin(k * 3.14) * 130 * m, s, s, { rot: k * 7, left: l, right: r }); }, 8);
@@ -777,6 +781,9 @@ export async function createView(canvas, onProgress) {
     const d = (e.r ?? 0) + FEET, c = e.c !== undefined ? e.c + 0.5 : e.x ?? 0;
     if (e.type === 'raise') { const j = g.jars[S.idx(e.r, e.c)]; if (j) risen.set(j.id, t); hint.t = 1.3; hint.cells = reach(e.kind, e.r, e.c, e.lv); flash(d, c, 2, 0.9, [1, 0.72, 0.28], 0.7); act(0.01, () => { spray('#disc', d, c, 0.5, 26, { v: 2.6, up: 4.6, s0: 0.03, s1: 0.08, life: 0.9, cols: [[1, 0.82, 0.36], [1, 0.94, 0.7]], add: 1 }); wave(d, c, 1.6, [1, 0.8, 0.36]); spray('smoke', d, c, 0.02, 6, { v: 1.4, up: 0.4, g: 0, s0: 0.12, s1: 0.24, grow: 1.3, life: 0.5, alpha: 0.4, cols: [[0.95, 0.82, 0.6]] }); }, 0, 0.5); }
     if (e.type === 'place') { hint.t = 1.3; hint.cells = reach(e.kind, e.r, e.c); act(0.01, () => spray('smoke', d, c, 0.02, 7, { v: 1.6, up: 0.4, g: 0, s0: 0.12, s1: 0.24, grow: 1.3, life: 0.5, alpha: 0.45, cols: [[0.62, 0.5, 0.4]] }), 0, 0.18); }
+    if (e.type === 'plop') { spray('#soft', d, c, 0.25, 16, { v: 1.9 * e.reach, up: 2.2, g: 5, s0: 0.12, s1: 0.3, life: 0.6, alpha: 0.85, cols: [[1, 0.95, 0.82], [0.96, 0.86, 0.62]] }); wave(d, c, e.reach, [1, 0.9, 0.66]); if (e.reach > 1.2) for (const a of [-1, 1]) spray('#soft', d + a, c, 0.2, 8, { v: 1.8, up: 1.8, g: 5, s0: 0.12, s1: 0.26, life: 0.55, alpha: 0.8, cols: [[1, 0.95, 0.82]] }); return; }
+    if (e.type === 'bonk') { spray('#disc', d, c - 0.1, 0.35, 8, { v: 2.4, up: 2.6, s0: 0.04, s1: 0.1, life: 0.6, cols: DROPS.apple }); shake = Math.max(shake, 2); return; }
+    if (e.type === 'grow') { act(1, k => { const f = frames.fungus, [x, y, m] = spot(d, c, 1 + ease(k) * 0.7), s = 40 / f.h * m * big; put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, s, s, { alpha: Math.min(1, (1 - k) * 3), rot: Math.sin(k * 6) * 0.2, left: [1.2, 1.1, 0.9], right: [1.1, 1, 0.9] }); }, 8); spark(d, c, 0.9, 5); return; }
     if (e.type === 'shoot') {
       const j = g.jars[S.idx(e.r, e.c)]; if (j) shot.set(j.id, t);
       if (e.kind === 'horse') act(0.24, k => { const f = frames.root, q = Math.sin(Math.min(1, k * 1.15) * Math.PI), [x, y, m] = spot(d, c + 0.15 + q * 0.95, 0.42), s = 118 / f.w * m * big, [l, r] = light(d, c + 0.8); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, s, s, { left: l, right: r, alpha: Math.min(1, q * 3) }); }, d + 0.05);
