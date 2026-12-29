@@ -16,10 +16,13 @@ const TALL = {
   cuke: 122, cab: 126, horse: 152, dill: 150, honey: 134, adj: 132, mush: 104, apple: 124, kvas: 144,
   spore: 108, frost: 146, spiky: 106, bee: 88, puff: 122, ghost: 128, yeti: 330, magpie: 118,
   barrel: 108, ice: 138, mole: 132, cat: 122, snowman: 172, mouse: 70,
+  goat: 142, sled: 128, finch: 92, kara: 385, brazier: 74, drift: 62,
 };
-const EYES = { spore: [1, 0.93, 0.5], puff: [1, 0.8, 0.6], frost: [0.6, 0.9, 1], spiky: [0.6, 0.9, 1], ghost: [0.6, 0.95, 1], yeti: [1, 0.42, 0.3], bee: [1.5, 0.7, 0.6], snowman: [1, 0.55, 0.22], mouse: [1, 0.34, 0.26] }; // чем светятся глаза в темноте
-const LIFT = { bee: 0.42, ghost: 0.16 };    // высота полёта, в клетках
-const LAST = { yeti: 1.2, snowman: 1.1 };   // сколько секунд враг падает, остальные полсекунды
+const EYES = { spore: [1, 0.93, 0.5], puff: [1, 0.8, 0.6], frost: [0.6, 0.9, 1], spiky: [0.6, 0.9, 1], ghost: [0.6, 0.95, 1], yeti: [1, 0.42, 0.3], bee: [1.5, 0.7, 0.6], snowman: [1, 0.55, 0.22], mouse: [1, 0.34, 0.26], goat: [1, 0.85, 0.25], sled: [0.7, 1, 1], finch: [1, 0.8, 0.5], kara: [0.6, 0.92, 1] }; // чем светятся глаза в темноте
+const LIFT = { bee: 0.42, ghost: 0.16, finch: 1.05 };    // высота полёта, в клетках
+const LAST = { yeti: 1.2, snowman: 1.1, kara: 1.5 };   // сколько секунд враг падает, остальные полсекунды
+const GLINT = { goat: [-0.3, 0.83], sled: [-0.12, 0.66], finch: [-0.3, 0.62], kara: [-0.2, 0.8] }; // где у куклы глаза, в долях роста: для тех, у кого нет отдельного кадра
+const STRIDE = { finch: 9 };                 // у кого свой темп смены кадров
 const HEARTH = [0, -1.44, 1];               // устье печи: глубина, клетка, высота
 const PILE = [[0.3, KEG - 0.88, 0], [0.42, KEG - 0.6, 0], [0.34, KEG - 0.74, 0.2]]; // где лежат поленья: за бочками, рядом с поленницей
 const PEAK = { stove: 9, moon: 4.5, candle: 3 }; // во сколько раз свет в самых ярких местах карты сильнее ровного
@@ -123,7 +126,7 @@ async function load(onProgress) {
   const picture = url => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(url)); i.src = url; });
   const [atlas, puppets, props, set, glow] = await Promise.all([
     get(asset('atlas.json'), 'json').then(tick), ...['puppets.webp', 'props.webp', 'set.webp', 'light.webp'].map(name => picture(asset(name)).then(tick))]);
-  return { atlas, puppets, props, set, glow };
+  return { atlas, puppets, props, set, glow, more: name => Promise.all([picture(asset(name + '.webp')), picture(asset(name + '-light.webp'))]) };
 }
 
 // Простые формы: мягкое пятно, полоса, плитка, круг, осколок
@@ -159,7 +162,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
   const bumps = relief(art);
 
   // ---------- видеокарта ----------
-  const LIMIT = 4000, SIZE = 14, data = new Float32Array(LIMIT * 4 * SIZE); let quads = 0, prog, film = null;
+  const LIMIT = 4000, SIZE = 14, data = new Float32Array(LIMIT * 4 * SIZE); let quads = 0, prog, film = null; const canvases = [];
   function setup() {
     const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const program = (vs, fs, names = []) => { const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs)); names.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
@@ -169,13 +172,13 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     let at = 0; [2, 2, 4, 3, 2, 1].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, SIZE * 4, at * 4); at += n; });
     const index = new Uint16Array(LIMIT * 6); for (let i = 0; i < LIMIT; i++) index.set([0, 1, 2, 2, 1, 3].map(v => v + i * 4), i * 6);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
-    [['puppets', art.puppets], ['props', art.props], ['shapes', shapes.canvas], ['set', art.set]].forEach(([name, img], i) => {
-      gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    canvases.length = 0; [['puppets', art.puppets], ['props', art.props], ['shapes', shapes.canvas], ['set', art.set]].forEach(([name, img], i) => {
+      gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, canvases[i] = gl.createTexture()); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
       const wrap = name === 'set' ? gl.MIRRORED_REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.uniform1i(gl.getUniformLocation(prog, name), i);
     });
-    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, art.glow);
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, canvases[7] = gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, art.glow);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT], [gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, bumps.w, bumps.h, 0, gl.RED, gl.UNSIGNED_BYTE, bumps.data); gl.uniform1i(gl.getUniformLocation(prog, 'relief'), 8);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -226,6 +229,15 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     [film.scene, film.b, film.c].forEach((q, i) => { gl.activeTexture(gl.TEXTURE4 + i); gl.bindTexture(gl.TEXTURE_2D, q.tex); }); gl.uniform1i(film.at.scene, 4); gl.uniform1i(film.at.near1, 5); gl.uniform1i(film.at.far1, 6);
     gl.uniform4f(film.at.mood, calm.matches ? 0 : beat % 97, gust, heat, bright); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND); gl.bindVertexArray(film.mesh); gl.useProgram(prog);
+  }
+  // Две локации: погреб загружен сразу, двор подъезжает следом. Меняются только картина и карта света, проекция у них общая
+  const scenes = { cellar: [art.set, art.glow] }; let yard = false;
+  function bring(name) { scenes[name] = []; art.more(name).then(q => { scenes[name] = q; if (yard === (name === 'yard')) stage(name); }, () => { delete scenes[name]; }); }
+  function stage(name) {
+    if (!scenes[name]) return bring(name);
+    const [set, glow] = scenes[name]; if (!set || art.set === set) return; art.set = set; art.glow = glow; dots = grid(); if (!film) return;
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, canvases[3]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, set); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, canvases[7]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, glow);
   }
   canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => { film = null; setup(); });
   function flush() {
@@ -286,7 +298,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     return Math.max(0.35, s);
   }
   // Сколько света печи, луны и свечей приходит на точку пола: та же карта, что в шейдере, только мелкая
-  const WIDE = 100, HIGH = 51, dots = (() => { const c = document.createElement('canvas'); c.width = WIDE; c.height = HIGH; const q = c.getContext('2d', { willReadFrequently: true }); q.imageSmoothingQuality = 'high'; q.drawImage(art.glow, 0, 0, WIDE, HIGH); return q.getImageData(0, 0, WIDE, HIGH).data; })(), sun = [0, 0, 0];
+  const WIDE = 100, HIGH = 51, grid = () => { const c = document.createElement('canvas'); c.width = WIDE; c.height = HIGH; const q = c.getContext('2d', { willReadFrequently: true }); q.imageSmoothingQuality = 'high'; q.drawImage(art.glow, 0, 0, WIDE, HIGH); return q.getImageData(0, 0, WIDE, HIGH).data; }, sun = [0, 0, 0]; let dots = grid();
   function shine(d, c) {
     const k = near(clamp(d, 0, ROWS + 0.4)), u = clamp((MID + (c - COLS / 2) * CELL * k + WING) / (SET_W + WING * 2) * WIDE - 0.5, 0, WIDE - 1.01), v = clamp((HORIZON + (BOTTOM - HORIZON) * k) / SET_H * HIGH - 0.5, 0, HIGH - 1.01), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, o = (j * WIDE + i) * 4;
     for (let n = 0; n < 3; n++) { const q = mix(mix(dots[o + n], dots[o + 4 + n], a), mix(dots[o + WIDE * 4 + n], dots[o + WIDE * 4 + 4 + n], a), b) / 255; sun[n] = q * q; }
@@ -408,7 +420,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
   function puppet(f, x, y, kx, ky, o = {}) { fall[0] = 1.05; fall[1] = 0.76; put(f, x, y, kx, ky, { ...o, rim }); fall[0] = fall[1] = 1; }
 
   // Шаг: низ кадра разрезан между ног, и ноги сгибаются по очереди. Верх ноги стоит на месте, поэтому шва не видно
-  const LEGS = { spore: 0.2, frost: 0.34, spiky: 0.3, yeti: 0.36, mole: 0.2 }, halves = new Map();
+  const LEGS = { goat: 0.24, spore: 0.2, frost: 0.34, spiky: 0.3, yeti: 0.36, mole: 0.2 }, halves = new Map();
   function split(name, f, part) {
     if (halves.has(name)) return halves.get(name);
     const h = f.ay - f.body * part, mid = f.ax, W1 = f.w, [u0, v0, u1, v1] = f.uv, u = u0 + (u1 - u0) * mid / W1, v = v0 + (v1 - v0) * h / f.h;
@@ -458,14 +470,15 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     if (j.kind === 'honey' && !ice) { if (Math.random() < 0.05) spray('smoke', d - 0.05, c + 0.5, 0.9, 1, { v: 0.1, up: 0.7, g: -0.3, s0: 0.1, s1: 0.18, grow: 1.8, life: 1.6, alpha: 0.32 }); lamps.push({ d, c: c + 0.5, r: 1.1 + j.lv * 0.22, p: (0.06 + j.lv * 0.08) * flare, col: [1, 0.55, 0.18] }); if (j.lv === 3 && Math.random() < 0.5) flame(d, c + 0.5, 1.05, 1); }
     if (j.kind === 'adj' && !ice && j.lv > 1) { lamps.push({ d, c: c + 0.5, r: 1.5, p: 0.2 * flare, col: [1, 0.34, 0.1] }); if (Math.random() < 0.4) flame(d + rand(-0.4, 0.2), c + 0.5 + rand(-0.9, 0.9), 0.05, 1); }
   }
+  const chill = l => [l[0] * 0.86, l[1] * 1.02, l[2] * 1.14];  // ледяной доспех подсинивает
   const flame = (d, c, z, n) => spray('#soft', d, c, z, n, { v: 0.25, up: 1.5, g: -1, s0: 0.16, s1: 0.34, grow: -0.6, life: 0.45, add: 1, alpha: 0.75, cols: [[1, 0.5, 0.12], [1, 0.72, 0.24], [1, 0.32, 0.08]] });
   // Здоровье: у банок зелёное, потом жёлтое и красное, у врагов красное. Снятая часть секунду белеет, а потом догоняет
-  const worn = new Map(), LIFE = [[0.42, 0.95, 0.32], [1, 0.76, 0.16], [1, 0.26, 0.16]], HARM = [1, 0.3, 0.2], INK = [0.05, 0.03, 0.05];
+  const worn = new Map(), LIFE = [[0.42, 0.95, 0.32], [1, 0.76, 0.16], [1, 0.26, 0.16]], HARM = [1, 0.3, 0.2], PLATE = [0.45, 0.82, 1], INK = [0.05, 0.03, 0.05];
   function meter(id, x, y, w, hp, full, foe) {
     const part = clamp(hp / full, 0, 1), was = worn.get(id) || { v: part, t: 0 }; was.v = was.v > part ? Math.max(part, was.v - (t - was.t) * 0.55) : part; was.t = t; worn.set(id, was);
     if (calmly || (bars === 'hurt' && part > 0.98)) return;
     over(() => {
-      const m = Math.min(w / 66, 1.5), h = 17 * m, low = !foe && part < 0.3, col = foe ? HARM : LIFE[part > 0.6 ? 0 : part > 0.3 ? 1 : 2], beatUp = low ? 1 + Math.sin(t * 9) * 0.12 : 1, x0 = x - w / 2, fill = (v, c, a = 1) => { if (v > 0) shape('solid', x0 + v * w / 2, y, v * w, h * 0.62, c, a); };
+      const m = Math.min(w / 66, 1.5), h = 17 * m, low = !foe && part < 0.3, col = foe ? (foe > 1 ? PLATE : HARM) : LIFE[part > 0.6 ? 0 : part > 0.3 ? 1 : 2], beatUp = low ? 1 + Math.sin(t * 9) * 0.12 : 1, x0 = x - w / 2, fill = (v, c, a = 1) => { if (v > 0) shape('solid', x0 + v * w / 2, y, v * w, h * 0.62, c, a); };
       shape('solid', x, y, w + 5 * m, h + 1.5 * m, INK, 0.92); fill(1, [0.26, 0.17, 0.17]); fill(was.v, [1, 0.94, 0.8]); fill(part, col.map(v => v * (low ? 0.85 + Math.sin(t * 9) * 0.25 : 1)));
       if (part > 0) shape('solid', x0 + part * w / 2, y - h * 0.18, part * w, h * 0.16, [1, 1, 1], 0.38);
       const n = bars === 'nums' ? 0 : clamp(Math.round(full / 50), 2, foe && w > 150 ? 10 : 5); for (let i = 1; i < n; i++) shape('solid', x0 + w * i / n, y, 1.4 * m, h * 0.62, INK, 0.75);
@@ -484,6 +497,18 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     if (safe) shape('heart', x, y, r * 1.1, r, col, 1); else number(Math.ceil(sec), x, y, r * 1.45, WHITE);
   }
 
+  // Сугроб: вырастает из снегопада, а у тепла оседает и течёт
+  const piled = new Map();
+  function drawDrift(g, q, i) {
+    const r = rowOf(i), c = colOf(i) + 0.5, d = r + 0.86, f = frames['drift.' + i % 2] || frames.drift, on = ease(clamp((t - (piled.get(i) ?? -9)) * 2, 0, 1)), m = q.melt, [x, y, k] = spot(d, c), u = CELL * 1.08 / f.w * (1 - m * 0.3), s = u * k * big;
+    shades.push(() => shadow(f, d, c, u, 0.8));
+    later(d - 0.3, () => {
+      const [l, e] = light(d, c, 1, 0.42);
+      if (m > 0.02) { const w = (86 + 30 * m) * k * big; shape('disc', x, y, w, w * 0.34 * tall, [0.45, 0.58, 0.74], 0.4 * Math.min(1, m * 4)); }
+      puppet(f, x, y + 3 * k, s * (i % 3 ? 1 : -1), s * on * (1 - m * 0.55), { left: l.map(v => v * 1.12), right: e.map(v => v * 1.12), alpha: Math.min(1, (1 - m) * 4) });
+    });
+    if (m > 0.02 && Math.random() < 0.12) spray('smoke', d, c + rand(-0.3, 0.3), 0.3, 1, { v: 0.2, up: 0.9, g: -0.4, s0: 0.12, s1: 0.24, grow: 1.4, life: 0.8, alpha: 0.35 });
+  }
   const dugAt = new Map();                               // когда появилась нора в этой клетке
   const soil = (d, c, n, up) => spray('#disc', d, c, 0.15, n, { v: 1.5, up, s0: 0.05, s1: 0.13, life: 0.75, cols: [[0.30, 0.20, 0.14], [0.20, 0.13, 0.09], [0.42, 0.33, 0.26]] });
   // Кадр, который ещё не весь вылез из земли: видна только верхняя доля
@@ -501,34 +526,42 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
   function drawFoe(g, f) {
     if (CFG.foes[f.kind].thief) return drawThief(g, f);
     if (f.under) return drawMound(f); if (CFG.foes[f.kind].slips) return drawMouse(g, f);
-    const w = walkers.get(f.id), boss = f.kind === 'yeti', d = f.row + FEET + (boss ? 0.35 : 0), lift = LIFT[f.kind] || 0, tb = beat / TICK + f.id * 0.37, hop = w.toss > 0 ? Math.sin(w.toss / 0.45 * Math.PI) * 0.7 : 0;
-    const roar = w.roar && t > w.roar[0] && t < w.roar[1], chew = f.eating && Math.floor(tb * 5) % 2, up = f.climb > 0 ? ease(1 - f.climb / CFG.dig.climb) : 1, snow = !!CFG.foes[f.kind].snow, wilt = snow ? 1 - f.hp / f.max : 0, melt = snow && (f.wet || f.burn > 0), paced = !!frames[f.kind + '.step'], stride = paced && !f.eating && !(f.dizzy > 0) && !(w.eye > 0.3) && Math.floor(tb * (snow ? 1.1 : lift ? 0.9 : 3.4)) % 2, whole = (melt && frames[f.kind + '.melt']) || (chew && (frames[f.kind + '.bite'] || (paced && frames[f.kind + '.step']))) || (stride && frames[f.kind + '.step']) || pose(f.kind, 'idle'), cur = up < 1 ? rise(whole, Math.max(0.05, up)) : whole, face = up >= 1 && (roar || chew) && frames[f.kind + '.face.bite'], u = unit(f.kind), [x, y, k] = spot(d, w.x), s = u * k * big;
-    const run = f.rush === 1, dizzy = f.dizzy > 0, gait = Math.sin(tb * (boss ? 5 : snow ? 3.46 : run ? 25 : 10.7) * (f.slow || 1) * (f.glare ? 0.7 : 1)), sway = f.eating || dizzy || w.toss > 0 ? 0 : gait, bob = lift ? lift + Math.sin(tb * 4) * 0.07 : snow ? Math.abs(sway) * 0.05 : 0, lean = w.toss > 0 ? 0 : (lift ? gait * 0.045 : sway * (boss ? 0.028 : 0.06)) + jitter(f.id, 1) * 0.01 + (run ? -0.24 : dizzy && !f.fell && up >= 1 ? Math.sin(t * 7) * 0.13 : 0);
+    const w = walkers.get(f.id), boss = !!CFG.foes[f.kind].boss, jump = f.leap > 0 ? Math.sin((1 - f.leap / CFG.goat.time) * Math.PI) * 1.15 : 0, plated = f.armor > 0, d = f.row + FEET + (boss ? 0.35 : 0), lift = LIFT[f.kind] || 0, tb = beat / TICK + f.id * 0.37, hop = w.toss > 0 ? Math.sin(w.toss / 0.45 * Math.PI) * 0.7 : jump;
+    const roar = w.roar && t > w.roar[0] && t < w.roar[1], chew = f.eating && Math.floor(tb * 5) % 2, up = f.climb > 0 ? ease(1 - f.climb / CFG.dig.climb) : 1, snow = !!CFG.foes[f.kind].snow, wilt = snow ? 1 - f.hp / f.max : 0, melt = snow && (f.wet || f.burn > 0), paced = !!frames[f.kind + '.step'], stride = paced && !f.eating && !(f.dizzy > 0) && !(w.eye > 0.3) && Math.floor(tb * (STRIDE[f.kind] || (snow ? 1.1 : lift ? 0.9 : 3.4))) % 2, whole = (jump && frames[f.kind + '.leap']) || (f.ride && frames[f.kind + '.ride']) || (roar && boss && frames[f.kind + '.bite']) || (melt && frames[f.kind + '.melt']) || (chew && (frames[f.kind + '.bite'] || (paced && frames[f.kind + '.step']))) || (stride && frames[f.kind + '.step']) || pose(f.kind, 'idle'), cur = up < 1 ? rise(whole, Math.max(0.05, up)) : whole, face = up >= 1 && (roar || chew) && frames[f.kind + '.face.bite'], u = unit(f.kind), [x, y, k] = spot(d, w.x), s = u * k * big;
+    const run = f.rush === 1, dizzy = f.dizzy > 0, gait = Math.sin(tb * (boss ? 5 : snow ? 3.46 : run ? 25 : 10.7) * (f.slow || 1) * (f.glare ? 0.7 : 1)), sway = f.eating || dizzy || f.ride || hop > 0 ? 0 : gait, bob = lift ? lift + Math.sin(tb * 4) * 0.07 : snow ? Math.abs(sway) * 0.05 : 0, lean = w.toss > 0 ? 0 : (lift ? gait * 0.045 : sway * (boss ? 0.028 : 0.06)) + jitter(f.id, 1) * 0.01 + (run ? -0.24 : f.ride ? -0.06 + jitter(f.id, 5) * 0.03 : dizzy && !f.fell && up >= 1 ? Math.sin(t * 7) * 0.13 : 0);
     const lie = dizzy && f.fell ? ease(clamp(Math.min((CFG.rush.dizzy - f.dizzy) / 0.22, f.dizzy / 0.4), 0, 1)) : 0; // поскользнулся и лежит
     const lunge = f.eating ? Math.max(0, Math.sin(tb * 15.7)) * 9 : 0, hit = f.flash > 0, dark = night > 0.02 && !S.seen(g, f); w.eye = (w.eye || 0) + ((dark ? 1 : 0) - (w.eye || 0)) * 0.14;
     if (f.kind === 'mole') lamps.push({ d, c: w.x - 0.75, r: 1.15, p: 0.5, col: [1, 0.92, 0.7] });
     shades.push(() => shadow(cur, d, w.x, u, 1, lift + hop));
     later(d + 0.02, () => {
       const [l, e] = light(d, w.x, shade(d, w.x), mix(0.3, 0.05, w.eye)); if (w.eye > 0.5) rim[0] *= 0.4;
-      const px = x - lunge * k + (hit ? 3 * k : 0), py = y - (bob + hop) * CELL * k * big + lie * 12 * k, kx = s * (hit ? 0.97 : 1) * (1 + wilt * 0.08), ky = s * (chew ? 0.96 : roar ? 1.03 : 1) * (1 - wilt * 0.3), o = { skew: lean + (roar ? jitter(beat, 1) * 0.02 : 0), rot: w.toss > 0 ? w.toss * 1.3 : lie * 1.35, left: f.burn > 0 ? [l[0] * 1.3, l[1] * 0.9, l[2] * 0.7] : l, right: e, flash: hit ? (boss ? 0.14 : 0.42) : 0, turn: face ? 0 : (Math.sin(tb * (boss ? 2.5 : 3.1) + 0.6) * 0.75 + sway * 0.25) * (1 - w.eye) };
+      const px = x - lunge * k + (hit ? 3 * k : 0), py = y - (bob + hop) * CELL * k * big + lie * 12 * k, kx = s * (hit ? 0.97 : 1) * (1 + wilt * 0.08), ky = s * (chew ? 0.96 : roar ? 1.03 : 1) * (1 - wilt * 0.3), o = { skew: lean + (roar ? jitter(beat, 1) * 0.02 : 0), rot: w.toss > 0 ? w.toss * 1.3 : lie * 1.35, left: f.burn > 0 ? [l[0] * 1.3, l[1] * 0.9, l[2] * 0.7] : plated ? chill(l) : l, right: plated ? chill(e) : e, flash: hit ? (boss ? 0.14 : 0.42) : 0, turn: face || jump ? 0 : (Math.sin(tb * (boss ? 2.5 : 3.1) + 0.6) * 0.75 + sway * 0.25) * (1 - w.eye) };
       if (f.log) { const h = frames.log, m = 84 / h.w * k * big, bx = px + 30 * k * big, by = py - cur.body * ky * 0.8; shape('soft', bx, by, 190 * k * big, 170 * k * big, [1, 0.62, 0.2], 0.5 + Math.sin(t * 5) * 0.16, { add: 1 }); put({ ...h, ax: h.w / 2, ay: h.h / 2 }, bx, by, m, m, { rot: lean * 2 - 0.25, left: l.map(v => v * 1.35), right: e.map(v => v * 1.35) }); }
       walk(f.kind, cur, LEGS[f.kind], px, py, kx, ky, sway, o); if (face) puppet(face, px, py, kx, ky, o);
+      if (f.load) { const h = frames.snowball, m = 40 / h.w * k * big; put({ ...h, ax: h.w / 2, ay: h.h / 2 }, px + 4 * k * big, py + 10 * k * big, m, m, { rot: Math.sin(t * 3 + f.id) * 0.2, left: l, right: e }); }
       if (w.eye > 0.02 && frames[f.kind + '.face.eyes'] && (beat + f.id * 13) % 41 > 1) { // в темноте видно только глаза, и они моргают
         const v = EYES[f.kind], a = w.eye * night, m = frames[f.kind + '.face.eyes']; put(m, px, py, kx, ky, { ...o, left: v, right: v, alpha: a, flash: 0 });
         shape('soft', px - (m.ax - m.w / 2) * kx, py - (m.ay - m.h / 2) * ky, m.w * kx * 2.2, m.h * ky * 2.6, v, a * 0.3, { add: 1 });
       }
+      if (w.eye > 0.02 && GLINT[f.kind] && (beat + f.id * 13) % 41 > 1) { // в темноте видно два огонька
+        const v = EYES[f.kind], [gx, gy] = GLINT[f.kind], a = w.eye * night, ex = px + gx * cur.body * kx, ey = py - gy * cur.body * ky, m = (boss ? 17 : 9) * k * big; for (const n of [-1, 1]) shape('disc', ex + n * m * 0.75, ey, m, m, v, a);
+        shape('soft', ex, ey, m * 7, m * 5, v, a * 0.35, { add: 1 });
+      }
+      if (plated && Math.random() < 0.2) spray('#shard', d, w.x + rand(-0.7, 0.7), rand(0.4, 2.4), 1, { v: 0.1, up: 0.2, g: 0.4, s0: 0.05, s1: 0.1, life: 0.5, add: 1, cols: [[0.7, 0.9, 1]] });
       if (f.kind === 'mole' && up >= 1) { const hx = px - cur.body * 0.13 * kx, hy = py - cur.body * 0.93 * ky; shape('soft', hx, hy, 90 * k * big, 90 * k * big, [1, 0.9, 0.62], 0.75, { add: 1 }); }
       if (dizzy && up >= 1) for (let i = 0; i < 4; i++) { // звёздочки над головой
         const a = t * 5 + i * 1.571, sx = px + (lie * cur.body * 0.86 * kx) + Math.cos(a) * 32 * k * big, sy = py - mix(cur.body * ky + 6 * k, 62 * k * big, lie) + Math.sin(a) * 9 * k * big, m = (Math.sin(a) > 0 ? 21 : 15) * k * big;
         shape('soft', sx, sy, m * 1.7, m * 1.7, [1, 0.72, 0.2], 0.4, { add: 1 }); shape('shard', sx, sy, m, m, [1, 0.9, 0.5], 1, { rot: a * 2 });
       }
       if (w.eye < 0.5 && up >= 1) meter('f' + f.id, x, y - (cur.body * s + (bob + hop) * CELL * k * big) - 11 * k * big, (boss ? 220 : 66) * k * big, f.hp, f.max || CFG.foes[f.kind].hp, 1);
+      if (plated && up >= 1) meter('a' + f.id, x, y - (cur.body * s + (bob + hop) * CELL * k * big) - 33 * k * big, 220 * k * big, f.armor, CFG.foes[f.kind].armor, 2);
     });
     if (snow && wilt > 0) { // с него течёт, и под ним собирается лужа талой воды
       later(d - 50, () => { const m = (70 + 90 * wilt) * k * big; shape('disc', x, y, m, m * 0.34 * tall, [0.5, 0.62, 0.76], 0.5 * Math.min(1, wilt * 3)); shape('soft', x - m * 0.12, y - m * 0.04, m * 0.6, m * 0.13, [0.9, 0.96, 1], 0.4 * Math.min(1, wilt * 3), { add: 1 }); });
       if (Math.random() < (melt ? 0.5 : 0.06)) spray('#disc', d + 0.04, w.x + rand(-0.32, 0.32), rand(0.3, 0.9), 1, { v: 0.3, up: 0.3, s0: 0.04, s1: 0.09, life: 0.6, cols: [[0.8, 0.92, 1], [1, 1, 1]] });
       if (melt && Math.random() < 0.16) spray('smoke', d, w.x + rand(-0.3, 0.3), 0.7, 1, { v: 0.2, up: 1, g: -0.5, s0: 0.14, s1: 0.28, grow: 1.4, life: 0.8, alpha: 0.4 });
     }
+    if (f.ride && Math.random() < 0.9) spray('smoke', d + rand(-0.1, 0.1), w.x + 0.3, 0.04, 1, { v: 0.4, wind: 1.2, up: 1, g: 1, s0: 0.14, s1: 0.3, grow: 1.6, life: 0.5, alpha: 0.6, cols: [[0.92, 0.96, 1]] });
     if (run && Math.random() < 0.75) spray('smoke', d + 0.05, w.x + 0.35, 0.06, 1, { v: 0.4, wind: 0.8, up: 0.7, g: 0, s0: 0.16, s1: 0.32, grow: 1.6, life: 0.55, alpha: 0.6, cols: [[0.86, 0.93, 1]] });
     if (f.log) lamps.push({ d, c: w.x + 0.3, r: 0.9, p: 0.3, col: [1, 0.6, 0.2] });
     if (g.heat > 0 && CFG.foes[f.kind].icy) { if (Math.random() < 0.3) spray('smoke', d, w.x + rand(-0.3, 0.3), boss ? 1.6 : 0.6, 1, { v: 0.2, up: 1.2, g: -0.5, s0: 0.16, s1: 0.3, grow: 1.4, life: 0.8, alpha: 0.5 }); if (Math.random() < 0.3) spray('#disc', d, w.x + rand(-0.3, 0.3), 0.6, 1, { v: 0.3, up: 0.3, s0: 0.04, s1: 0.07, life: 0.6, cols: [[0.6, 0.85, 1]] }); }
@@ -593,7 +626,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
   // ---------- фонарь ----------
   const hang = { d: 2.5, c: 5.5, on: 1, sway: 0, v: 0 };   // где висит фонарь на картинке, насколько разгорелся и как качается
   function drawLantern(g, dt) {
-    const L = g.lamp; night += ((L ? 1 : 0) - night) * Math.min(1, dt * (L ? 2.2 : 1.6)); if (night < 0.004) night = 0; if (!L && night < 0.5) return;
+    const L = g.lamp; night += ((g.dim ? 1 : 0) - night) * Math.min(1, dt * (g.dim ? 2.2 : 1.6)); if (night < 0.004) night = 0; if (yard) return L && drawBrazier(g, L); if (!L && night < 0.5) return;
     const to = L ? [L.r + 0.5, L.c + 0.5] : [hang.d, hang.c], pull = (to[1] - hang.c) * 7 - gust * 0.5 + Math.sin(t * 1.1) * 0.05; hang.v += (pull * 1.6 - hang.sway * 22 - hang.v * 2.6) * dt; hang.sway = clamp(hang.sway + hang.v * dt, -0.6, 0.6); hang.d = to[0]; hang.c = to[1];
     const lit1 = L && L.out <= 0; hang.on += ((lit1 ? 1 : 0) - hang.on) * Math.min(1, dt * 9); const on = hang.on, wick = calm.matches ? 1 : 0.94 + Math.sin(t * 7.3) * 0.03 + (noise(Math.floor(t * 9)) - 0.5) * 0.07, c = hang.c - hang.sway * 0.7;
     const span = S.wide(g) - CFG.dark.near; lamps.push({ d: hang.d, c, r: 1.36, p: 1.22 * on * wick * night, col: [1, 0.66, 0.3], main: true });
@@ -605,6 +638,20 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
       const v = mix(0.32, 1.12, on), h = { ...f, ax: f.w / 2 }; put(h, px, y, s, s, { rot: hang.sway * 0.5, left: [v, v * 0.94, v * 0.86], right: [v * 0.9, v * 0.9, v], alpha: a });
       const gx = px + Math.sin(hang.sway * 0.5) * 150 * s, gy = y - 165 * s; shape('soft', gx, gy, 330 * k * big, 330 * k * big, [1, 0.6, 0.22], 0.5 * on * wick * a, { add: 1 }); shape('soft', gx, gy, 90 * k * big, 90 * k * big, [1, 0.86, 0.5], 0.8 * on * wick * a, { add: 1 });
     });
+  }
+  // Жаровня: стоит в углу клетки, чтобы не загораживать банку, и греет всё вокруг
+  const NOOK = [0.96, 0.17], coalpit = () => spot(hang.d - 0.5 + NOOK[0], hang.c - 0.5 + NOOK[1]);
+  function drawBrazier(g, L) {
+    const go = Math.hypot(L.tr - L.r, L.tc - L.c), z = Math.min(0.5, go), wick = calm.matches ? 1 : 0.93 + Math.sin(t * 6.1) * 0.05 + (noise(Math.floor(t * 9)) - 0.5) * 0.1, f = frames.brazier, d = L.r + NOOK[0], c = L.c + NOOK[1], u = unit('brazier'); hang.d = L.r + 0.5; hang.c = L.c + 0.5;
+    lamps.push({ d: d - 0.1, c: c + 0.1, r: 1.45, p: mix(0.62, 1.2, night) * wick, col: [1, 0.5, 0.18], main: true });
+    for (const [r, q] of halo(g, Math.round(L.r), Math.round(L.c))) glowing.push([r, q, mix(0.045, 0.05, night)]);
+    shades.push(() => shadow(f, d, c, u, 0.8, z));
+    later(d + 0.02, () => {
+      const [x, y, k] = spot(d, c, z), s = u * k * big, top = y - f.body * s * 0.86; put(f, x, y, s, s, { left: [1.15, 0.95, 0.82], right: [0.95, 0.85, 0.85], rot: go ? Math.sin(t * 14) * 0.07 : 0 });
+      shape('soft', x, top, 150 * k * big, 120 * k * big, [1, 0.46, 0.12], 0.5 * wick, { add: 1 }); shape('soft', x, top, 58 * k * big, 34 * k * big, [1, 0.8, 0.4], 0.6 * wick, { add: 1 });
+    });
+    if (Math.random() < 0.34) flame(d + rand(-0.05, 0.05), c + rand(-0.12, 0.12), z + 0.5, 1);
+    if (Math.random() < 0.07) spray('#disc', d, c, z + 0.6, 1, { v: 0.5, up: 1.7, g: -0.3, s0: 0.015, s1: 0.035, life: 1.4, add: 1, cols: [[1, 0.6, 0.2]] });
   }
   const glowing = [];                                    // клетки под фонарём: границы света видно точно
 
@@ -646,18 +693,46 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
   const flakes = Array.from({ length: 330 }, (_, i) => ({ x: noise(i) * 1.5 - 0.1, y: noise(i + 400), z: noise(i + 800), p: noise(i + 1200) * 6.28 }));
   const embers = Array.from({ length: 14 }, (_, i) => ({ p: noise(i + 50), v: 0.25 + noise(i + 90) * 0.3, x: noise(i + 130) }));
   // Снег заносит через дверь: хлопья влетают маленькими у луны, а к камере подлетают крупными. В метель их несёт через весь погреб
+  // Во дворе снег идёт всюду: дальний мелкий и медленный, ближний крупный. Ветер несёт его поперёк грядок, метель сбоку
+  function snowfall(dt, blowing) {
+    for (const f of flakes) {
+      const near1 = f.z * f.z, slide = gust * (0.25 + near1 * 0.55); f.y += dt * ((0.045 + near1 * 0.17) * (1 + gust * 1.3) + blowing * (0.12 + near1 * 0.35)); f.x -= dt * (0.012 + slide);
+      if (f.y > 1.04 || f.y < -0.06) { f.y = f.y > 1 ? -0.04 : 1.02; f.p = Math.random() * 6.28; } if (f.x < -0.05) f.x += 1.1; else if (f.x > 1.05) f.x -= 1.1;
+      const x = (f.x + Math.sin(t * 0.7 + f.p) * 0.012) * W, y = f.y * H, r = (3.2 + near1 * 13) * Math.max(0.62, K), a = near1 > 0.75 ? 0.4 : 0.4 + f.z * 0.4, long = 1 + slide * 3.5 + Math.abs(blowing) * 1.2;
+      shape('soft', x, y, r * long, r, [0.88, 0.94, 1], a * (1 - heat * 0.35), { rot: Math.abs(blowing) > 0.3 ? 1.35 * Math.sign(blowing) : -0.25 * gust });
+    }
+    smoulder();
+  }
+  // Ветер идёт поперёк рядов: по земле бегут белые полосы, а перед порывом мигают стрелки
+  let blowing = 0;
+  function breeze(g, dt) {
+    const w = g.wind, want = w.t > 0 ? w.way : 0; blowing += (want - blowing) * Math.min(1, dt * 2.5); if (Math.abs(blowing) < 0.01) blowing = 0; const way = blowing ? Math.sign(blowing) : w.way, on = Math.abs(blowing), uv = frames['#soft'].uv;
+    if (on > 0.03) for (let i = 0; i < 26; i++) {
+      const v = 0.55 + noise(i + 7) * 0.5, p = (t * v + noise(i)) % 1, d = way > 0 ? p * 6.4 - 0.7 : 5.7 - p * 6.4, c = -0.6 + noise(i * 3 + Math.floor(t * v + noise(i)) * 1.7) * 10, h = 0.7 + noise(i + 30) * 0.8, n = 0.05 + noise(i + 60) * 0.09, q = [...spot(d, c - n, 0.15), ...spot(d, c + n, 0.15), ...spot(d + h, c - n, 0.15), ...spot(d + h, c + n, 0.15)];
+      quad([q[0], q[1], q[3], q[4], q[6], q[7], q[9], q[10]], uv, [0.8, 0.9, 1], [0.8, 0.9, 1], 0.42 * on * Math.sin(p * 3.14), 2, 0, 0, 1);
+    }
+    const sign = w.warn > 0 ? 0.55 + Math.sin(t * 11) * 0.45 : on * 0.4; if (sign < 0.03) return;
+    for (let c = 0; c < COLS; c += 2) for (let j = 0; j < 3; j++) { // стрелки показывают, куда понесёт дольки
+      const p = ((j + t * 0.9) / 3) % 1, d = way > 0 ? 0.3 + p * 4.4 : 4.7 - p * 4.4, a = 1.1 * sign * Math.min(1, Math.sin(p * 3.14) * 2), bar = frames['#band'].uv, tip = [spot(d + 0.16 * way, c + 0.5), spot(d + 0.3 * way, c + 0.5)];
+      for (const m of [-1, 1]) { const b = [spot(d - 0.14 * way, c + 0.5 + m * 0.26), spot(d, c + 0.5 + m * 0.26)]; quad([tip[0][0], tip[0][1], b[0][0], b[0][1], tip[1][0], tip[1][1], b[1][0], b[1][1]], bar, [0.6, 0.86, 1], [0.6, 0.86, 1], a, 2, 0, 0, 1); }
+    }
+  }
+  function smoulder() {
+    for (const e of embers) {
+      const k = (t * e.v + e.p) % 1, x = (62 + e.x * 74 + Math.sin(t * 2 + e.p * 9) * 9) * K + ox, y = sy(384 - k * 190);
+      shape('soft', x, y, 9 * K, 9 * K, [1, 0.56, 0.16], Math.sin(k * 3.14) * 0.9, { add: 1 });
+    }
+  }
   function weather(dt, storm) {
     gust += ((storm ? 1 : 0) - gust) * Math.min(1, dt * 1.6);
+    if (yard) return snowfall(dt, blowing);
     for (const f of flakes) {
       f.y += dt * (0.05 + f.z * 0.07) * (1 + gust * 2.4); if (f.y > 1) { f.y -= 1; f.p = Math.random() * 6.28; f.x = Math.random(); }
       const k = f.y, far = f.z * (200 + gust * 1900), drift = Math.sin(t * 0.9 + f.p * 3) * 14 * k, x = (1096 + f.x * 180 - far * k ** 0.8 + (1 - gust) * (f.x - 0.35) * 300 * k + drift) * K + ox, y = sy(64 + k ** (1.35 - gust * 0.45) * (430 + f.z * 420));
       const r = (0.9 + k * (1.4 + f.z * f.z * 5.5)) * K * (1 + gust * 0.2), close = f.z > 0.9 && k > 0.5, a = Math.min(1, k * 9) * clamp((1 - k) * 3, 0, 1) * (0.35 + f.z * 0.55) * (1 - heat * 0.5);
       const q = close ? 4 : 3.4; shape('soft', x, y, r * q * (1 + gust * (close ? 1.8 : 4) * k), r * q, [0.86, 0.93, 1], close ? a * 0.55 : Math.min(1, a * 1.4), { rot: gust * -0.2 });
     }
-    for (const e of embers) {
-      const k = (t * e.v + e.p) % 1, x = (62 + e.x * 74 + Math.sin(t * 2 + e.p * 9) * 9) * K + ox, y = sy(384 - k * 190);
-      shape('soft', x, y, 9 * K, 9 * K, [1, 0.56, 0.16], Math.sin(k * 3.14) * 0.9, { add: 1 });
-    }
+    smoulder();
   }
 
   // ---------- воздух ----------
@@ -671,7 +746,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     }
   }
   function air() {
-    rays(1);
+    if (!yard) rays(1);
     // позёмка стелется от пролома к банкам
     for (let i = 0; i < 7; i++) { const k = (t * (0.028 + (i % 3) * 0.011) * (1 + gust * 3) + i / 7) % 1, d = 0.5 + (i * 1.73) % 4.6, [x, y, m] = spot(d, 10 - k * 4.6, 0.12), f = frames.smoke, z = CELL * 3.3 / f.w * m; put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, z, z * 0.42, { left: [0.36, 0.5, 0.78], alpha: Math.sin(k * 3.14) * (0.17 + gust * 0.12), blur: 3, add: 1 }); }
     // пылинки в свете печки
@@ -680,6 +755,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
 
   // ---------- декорация ----------
   const EDGES = [-1400, -WING, -40, SET_W + 40, SET_W + WING, SET_W + 1400], BANDS = [-1300, -110, 0, SKIRT, CUT, CUT + 460];
+  let lastDt = 0;
   function drawSet(g) {
     onto(film.base); const m = 1, x0 = (lens.x * (1 - 1 / lens.z) - ox) / K - 20, x1 = (lens.x + (W - lens.x) / lens.z - ox) / K + 20;
     // за краями снимка он отражается и уходит в темноту
@@ -718,7 +794,8 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     if (heat > 0.15 && Math.random() < heat) spray('#soft', HEARTH[0] + 0.05, HEARTH[1] + rand(-0.2, 0.2), HEARTH[2] + rand(-0.3, 0.1), 2, { v: 0.5, wind: 0.9, up: 2.2, g: -0.6, s0: 0.2, s1: 0.5, grow: -0.5, life: 0.7, add: 1, alpha: 0.8, cols: [[1, 0.5, 0.12], [1, 0.72, 0.24], [1, 0.32, 0.08]] });
     for (let i = 0; i < g.logs; i++) { const f = frames.log, [x, y, k] = spot(...PILE[i]), q = 58 / f.w * k * big, [l, e] = light(0.5, KEG); shape('soft', x, y, 74 * k, 22 * k, [0.02, 0.01, 0.02], 0.6); put(f, x, y, q, q, { left: l, right: e, rot: (i - 1) * 0.1 }); }
     const [mx, my] = spot(2.2, 9.4); shape('soft', mx, my, 620 * K, 760 * K * tall, [0.32, 0.5, 1], (0.05 + gust * 0.08) * moon * mix(1, 0.4, night), { add: 1 });
-    rays(0);
+    if (!yard) rays(0);
+    if (yard) breeze(g, lastDt);
   }
 
   // ---------- кадр ----------
@@ -736,11 +813,12 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     lens.z = 1 + (q.zoom - 1) * e; const shift = lens.z / (q.zoom - 1); lens.x = W / 2 + (q.x - W / 2) * shift; lens.y = H / 2 + (q.y - H / 2) * shift;
   }
   function frame(g, dt, hover, pick, chosen) {
+    if (yard !== S.outside(g)) { yard = !yard; stage(yard ? 'yard' : 'cellar'); }
     t += dt; beat = Math.floor(t * TICK); lag += (dt - lag) * 0.02; if (quality === 'auto' && lag > 0.034 && sharp > 1 && t > 4) { sharp = 1; resize(...inset); }
     heat += ((g.heat > 0 ? 1 : 0) - heat) * Math.min(1, dt * (g.heat > 0 ? 5 : 1.4)); if (heat < 0.004) heat = 0;
     flare = calm.matches ? 1 : 0.92 + Math.sin(t * 9.1) * 0.05 + Math.sin(t * 23.7) * 0.03 + (noise(Math.floor(t * 11)) - 0.5) * 0.1; flare *= 1 + heat * 0.7;
     if (shake > 0.2 && !calm.matches) { jolt[0] = rand(-shake, shake); jolt[1] = rand(-shake, shake); shake *= Math.exp(-dt * 9); } else shake = jolt[0] = jolt[1] = 0;
-    calmly = !!g.tableau; hint.t = Math.max(0, hint.t - dt); follow(g, dt); camera(dt); lamps.length = 0;
+    lastDt = dt; calmly = !!g.tableau; hint.t = Math.max(0, hint.t - dt); follow(g, dt); camera(dt); lamps.length = 0;
     for (let i = flashes.length - 1; i >= 0; i--) { const q = flashes[i]; if ((q.t += dt) >= q.len) flashes.splice(i, 1); else lamps.push({ ...q, p: q.p * (1 - q.t / q.len) }); }
     for (const q of g.shots) if (q.fire) lamps.push({ d: q.row + FEET, c: q.x, r: 0.9, p: 0.5, col: [1, 0.5, 0.14] });
     moon = (calm.matches ? 1 : 0.86 + 0.14 * Math.sin(t * 0.21) * Math.sin(t * 0.083 + 1)) * (1 - gust * 0.45); candle = calm.matches ? 1 : 0.9 + Math.sin(t * 5.7) * 0.05 + (noise(Math.floor(t * 8)) - 0.5) * 0.12;
@@ -752,15 +830,17 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
       later(d, () => { const [x, y, k] = spot(d, KEG), s = u * k * big, [l, e] = light(d, KEG, shade(d, KEG)); puppet(f, x, y, s, s, { left: l, right: e, skew: scare }); });
     });
     g.jars.forEach((j, i) => { if (j) { if (!born.has(j.id)) born.set(j.id, j.age < 0.5 ? t : -9); drawJar(g, j, i); } });
+    g.drifts.forEach((q, i) => { if (q) drawDrift(g, q, i); });
     for (const f of g.foes) drawFoe(g, f);
     drawCat(g, dt, pick); if (g.broom > 0) drawBroom();
     for (const w of dying) later(w.row + FEET + 0.01, () => drawDying(w));
-    for (const s of g.shots) later(s.row + FEET + 0.03, () => { const f = frames.slice, d = s.row + FEET, [x, y, k] = spot(d, s.x, 0.42), z = 30 / f.h * k * big, [l, e] = light(d, s.x), [bx, by] = spot(d, s.x); shape('soft', bx, by, 30 * k, 11 * k, [0.04, 0.02, 0.05], 0.4); if (s.fire) { shape('soft', x - 22 * k, y, 120 * k, 54 * k, [1, 0.42, 0.08], 0.85, { add: 1 }); if (Math.random() < 0.5) flame(d, s.x - 0.2, 0.42, 1); } else shape('soft', x - 18 * k, y, 58 * k, 16 * k, [0.75, 1, 0.45], 0.16, { add: 1 }); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, z, z, { rot: s.x * 5, left: s.fire ? [1.5, 0.95, 0.5] : l, right: s.fire ? [1.4, 0.7, 0.3] : e }); });
+    for (const s of g.shots) later(s.row + FEET + 0.03, () => { const f = frames.slice, d = s.row + FEET + (s.slip ? ease(s.slip) * s.way : 0), [x, y, k] = spot(d, s.x, 0.42), z = 30 / f.h * k * big, [l, e] = light(d, s.x), [bx, by] = spot(d, s.x); shape('soft', bx, by, 30 * k, 11 * k, [0.04, 0.02, 0.05], 0.4); if (s.fire) { shape('soft', x - 22 * k, y, 120 * k, 54 * k, [1, 0.42, 0.08], 0.85, { add: 1 }); if (Math.random() < 0.5) flame(d, s.x - 0.2, 0.42, 1); } else shape('soft', x - 18 * k, y, 58 * k, 16 * k, [0.75, 1, 0.45], 0.16, { add: 1 }); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, z, z, { rot: s.x * 5, left: s.fire ? [1.5, 0.95, 0.5] : l, right: s.fire ? [1.4, 0.7, 0.3] : e }); });
     // пробка летит по дуге, яблоко катится и крутится
     for (const q of g.lobs) { const p = Math.min(1, q.t / q.len), c = mix(q.from, q.x, p), d = q.r + FEET; later(d + 0.04, () => { const f = frames.cork, z = 0.9 * (1 - p) + 0.1 + Math.sin(p * 3.14) * 1.5, [x, y, k] = spot(d, c, z), [bx, by] = spot(d, c), s = 34 / f.w * k * big, [l, e] = light(d, c); shape('soft', bx, by, 40 * k, 14 * k, [0.04, 0.02, 0.05], 0.45); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, s, s, { rot: p * 11, left: l, right: e }); }); if (Math.random() < 0.6) spray('#soft', d, c - 0.1, 0.9 * (1 - p) + 0.1 + Math.sin(p * 3.14) * 1.5, 1, { v: 0.2, up: 0.1, g: 2, s0: 0.08, s1: 0.16, life: 0.4, alpha: 0.6, cols: [[1, 0.94, 0.8]] }); }
     for (const q of g.rolls) { const d = q.row + FEET; later(d + 0.02, () => { const f = frames.fruit, [x, y, k] = spot(d, q.x, 0.22), [bx, by] = spot(d, q.x), s = 52 / f.h * k * big, [l, e] = light(d, q.x); shape('soft', bx, by, 58 * k, 18 * k, [0.04, 0.02, 0.05], 0.55); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y - Math.abs(Math.sin(q.x * 3)) * 5 * k, s, s, { rot: q.x * 4.2, left: l, right: e }); }); if (Math.random() < 0.3) spray('smoke', d, q.x - 0.25, 0.05, 1, { v: 0.2, up: 0.4, g: 0, s0: 0.07, s1: 0.14, grow: 1, life: 0.5, alpha: 0.35 }); }
     for (let i = acts.length - 1; i >= 0; i--) { const a = acts[i]; a.t += dt; if (a.t >= a.len) { acts.splice(i, 1); a.done?.(); } else if (a.t >= 0) later(a.d < 0 ? -60 : a.d, () => a.draw(a.t / a.len)); }
-    if (hover && pick === 'lamp' && !chosen) later(8, () => { const f = frames.lantern, [x, y, k] = spot(hover.r + 0.5, hover.c + 0.5, 1.62), q = 58 / f.w * k * big; put({ ...f, ax: f.w / 2 }, x, y + Math.sin(t * 4) * 2, q, q, { alpha: 0.5 }); });
+    if (hover && pick === 'lamp' && !chosen && yard) later(8, () => { const [x, y, k] = spot(hover.r + NOOK[0], hover.c + NOOK[1]), q = unit('brazier') * k * big; put(frames.brazier, x, y - 3 + Math.sin(t * 4) * 2, q, q, { alpha: 0.6 }); });
+    else if (hover && pick === 'lamp' && !chosen) later(8, () => { const f = frames.lantern, [x, y, k] = spot(hover.r + 0.5, hover.c + 0.5, 1.62), q = 58 / f.w * k * big; put({ ...f, ax: f.w / 2 }, x, y + Math.sin(t * 4) * 2, q, q, { alpha: 0.5 }); });
     else if (hover && pick === 'cat') { if (!chosen) later(hover.r + FEET + 0.05, () => { const [x, y, k] = spot(hover.r + FEET, 0.6), s = unit('cat') * LONG * k * big; put(frames['cat.run'], x, y + Math.sin(t * 4) * 2, s, s, { alpha: 0.5 }); }); }
     else if (hover && pick && !chosen && !g.jars[S.idx(hover.r, hover.c)] && !g.mold[S.idx(hover.r, hover.c)]) later(hover.r + FEET + 0.05, () => { const f = pose(pick, 'idle'), [x, y, k] = spot(hover.r + FEET, hover.c + 0.5), s = unit(pick) * k * big; put(f, x, y - 3 + Math.sin(t * 4) * 2, s, s, { alpha: S.canPlace(g, pick, hover.r, hover.c) ? 0.3 : 0.62 }); });
     shadows(() => shades.forEach(fn => fn()));
@@ -778,6 +858,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
 
   // ---------- события боя ----------
   const GORE = { mole: [[0.16, 0.15, 0.17], [0.95, 0.78, 0.2], [0.9, 0.55, 0.55]], magpie: [[0.12, 0.13, 0.2], [0.95, 0.95, 1], [0.2, 0.4, 0.8]], spore: [[0.42, 0.62, 0.2], [0.3, 0.46, 0.14]], frost: [[0.7, 0.86, 1], [0.45, 0.7, 0.95]], spiky: [[0.6, 0.8, 1], [0.36, 0.52, 0.85]], bee: [[0.7, 0.12, 0.1], [0.2, 0.16, 0.18]], puff: [[0.55, 0.36, 0.72], [0.9, 0.86, 0.95]], ghost: [[0.92, 0.96, 1]], snowman: [[1, 1, 1], [0.82, 0.92, 1]], mouse: [[0.46, 0.46, 0.5], [0.95, 0.62, 0.62]], yeti: [[1, 1, 1], [0.8, 0.88, 1]] };
+  Object.assign(GORE, { goat: [[0.95, 0.9, 0.8], [0.5, 0.36, 0.26]], sled: [[0.25, 0.65, 0.72], [0.5, 0.5, 0.54]], finch: [[0.86, 0.16, 0.12], [0.16, 0.16, 0.2]], kara: [[0.7, 0.88, 1], [0.2, 0.3, 0.55], [1, 1, 1]] });
   const DROPS = { cuke: [[0.5, 0.72, 0.2], [0.72, 0.85, 0.36]], cab: [[0.95, 0.9, 0.7], [1, 0.55, 0.2]], horse: [[1, 0.97, 0.88], [0.5, 0.75, 0.3]], dill: [[0.4, 0.66, 0.24], [0.62, 0.82, 0.4]], honey: [[1, 0.66, 0.12], [0.85, 0.45, 0.06]], adj: [[0.9, 0.14, 0.06], [1, 0.5, 0.1]], mush: [[0.95, 0.88, 0.72], [0.7, 0.55, 0.38]], apple: [[0.9, 0.25, 0.12], [0.98, 0.82, 0.3]], kvas: [[0.96, 0.88, 0.68], [0.6, 0.32, 0.1]] };
   const SPLASH = { mush: 'cab', apple: 'honey', kvas: 'honey' }; // у новых банок лужа от похожего рассола
   // Вещь перелетает по дуге из одной точки сцены в другую
@@ -793,6 +874,18 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
       for (const i of e.thawed) { const d = rowOf(i) + FEET, c = colOf(i) + 0.5; act(0.01, () => { spray('shards', d, c, 0.6, 5, { v: 2.2, up: 2.6, s0: 0.16, s1: 0.28 }); spray('smoke', d, c, 0.6, 6, { v: 0.6, up: 1.4, g: -0.4, s0: 0.2, s1: 0.36, grow: 1.4, life: 1, alpha: 0.5 }); }, 0, c * 0.11); }
       return;
     }
+    if (e.type === 'heap') { const d = e.r + 0.8, c = e.c + 0.5; piled.set(S.idx(e.r, e.c), t); spray('#soft', d, c, 0.9, 9, { v: 0.6, up: 0.2, g: 5, s0: 0.1, s1: 0.22, life: 0.6, alpha: 0.8, cols: [[1, 1, 1], [0.86, 0.94, 1]] }); return; }
+    if (e.type === 'thaw') { const d = e.r + 0.8, c = e.c + 0.5; spray('#disc', d, c, 0.15, 14, { v: 1.5, up: 2.2, s0: 0.03, s1: 0.08, life: 0.6, cols: [[0.8, 0.92, 1], [1, 1, 1]] }); spray('smoke', d, c, 0.2, 4, { v: 0.4, up: 1.2, g: -0.4, s0: 0.18, s1: 0.3, grow: 1.4, life: 0.9, alpha: 0.45 }); return; }
+    if (e.type === 'gust' || e.type === 'wind') return;
+    if (e.type === 'leap') { spray('smoke', e.r + FEET, e.x, 0.05, 6, { v: 1.2, wind: 1, up: 0.8, g: 0, s0: 0.14, s1: 0.28, grow: 1.4, life: 0.5, alpha: 0.5, cols: [[0.9, 0.95, 1]] }); return; }
+    if (e.type === 'crash') {
+      const a = e.r + FEET, soft1 = e.how === 'snow', wet = e.how === 'slip'; shake = Math.max(shake, e.how === 'jar' ? 8 : 4);
+      const f = frames.sledge; if (f) act(1.1, k => { const c = e.x + 0.2 + k * 1.5, z = Math.sin(Math.min(1, k * 1.5) * 3.14) * 1.1, [x, y, m] = spot(a + 0.1, c, z), s = 92 / f.w * m * big, [l, r] = light(a, c); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y - 14 * m, s, s, { rot: k * 7, left: l, right: r, alpha: Math.min(1, (1 - k) * 4) }); }, a + 0.05);
+      spray(soft1 || wet ? '#disc' : 'smoke', a, e.x, 0.3, soft1 ? 26 : 14, { v: 2.6, up: 3.6, s0: 0.05, s1: soft1 ? 0.14 : 0.1, life: 0.8, cols: wet ? DROPS.cuke : [[1, 1, 1], [0.84, 0.92, 1]] }); if (!wet) wave(a, e.x - 0.2, 1, [0.8, 0.92, 1]); if (e.how === 'jar') spray('glass', a, e.x - 0.4, 0.5, 4, { v: 2, up: 2.6, s0: 0.1, s1: 0.18, life: 0.7 }); return;
+    }
+    if (e.type === 'bomb') { const a = e.r + FEET; act(0.32, k => { const f = frames.snowball, [x, y, m] = spot(a, e.x, 1.1 * (1 - k * k) + 0.3), s = 44 / f.w * m * big, [l, r] = light(a, e.x); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, s, s, { rot: k * 3, left: l, right: r }); }, 8); acts[acts.length - 1].done = () => spray(e.jar && e.ok ? 'shards' : 'smoke', a, e.x, 0.5, 7, { v: 1.6, up: 1.8, g: 4, s0: 0.14, s1: 0.28, life: 0.6 }); return; }
+    if (e.type === 'spell') { const b = g.foes.find(f => f.kind === 'kara'), w = b && walkers.get(b.id); if (w) w.roar = [t, t + 1.1]; const a = e.r + FEET + 0.35; shake = Math.max(shake, 9); flash(a, e.x - 0.6, 3.2, 1, [0.45, 0.75, 1], 0.8); wave(a, e.x - 0.5, 3, [0.6, 0.88, 1]); spray('#shard', a, e.x - 0.6, 2.6, 24, { v: 2.6, up: 2.4, g: 3, s0: 0.06, s1: 0.14, life: 1, add: 1, cols: [[0.7, 0.9, 1], [1, 1, 1]] }); return; }
+    if (e.type === 'shatter') { const a = e.r + FEET + 0.3; shake = 16; flash(a, e.x, 3.4, 1.4, [0.6, 0.86, 1], 0.7); wave(a, e.x, 2.8, [0.75, 0.94, 1]); spray('shards', a, e.x, 1.6, 26, { v: 4.6, up: 5, s0: 0.2, s1: 0.44, life: 1.2 }); spray('smoke', a, e.x, 1, 14, { v: 2.4, up: 1.4, g: 0, s0: 0.3, s1: 0.6, grow: 1.2, life: 0.9, alpha: 0.6, cols: [[0.86, 0.95, 1]] }); return; }
     if (e.type === 'carry') { hint.t = 1; hint.cells = halo(g, e.r, e.c); return; }
     if (e.type === 'blown') { spray('smoke', hang.d, hang.c, 1.8, 9, { v: 0.7, wind: -1.6, up: 0.8, g: -0.3, s0: 0.14, s1: 0.3, grow: 1.8, life: 1.2, alpha: 0.5 }); return; }
     if (e.type === 'relit') { flash(hang.d, hang.c, 1.8, 0.6, [1, 0.7, 0.3], 0.5); spark(hang.d, hang.c, 1.9, 8); return; }
@@ -866,18 +959,18 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
       act(3.4, k => { const [x, y, q] = spot(d, c), m = 170 * q * big * (0.6 + 0.4 * ease(Math.min(1, k * 6))), a = Math.min(1, (1 - k) * 2); shape('disc', x, y, m, m * 0.34 * tall, [0.5, 0.62, 0.76], 0.5 * a); shape('soft', x - m * 0.12, y - m * 0.04, m * 0.6, m * 0.13, [0.9, 0.96, 1], 0.4 * a, { add: 1 }); }, -1);
     }
     if (e.type === 'eaten') { spray('glass', d, c, 0.35, 9, { v: 2.6, up: 3.2, s0: 0.16, s1: 0.28, life: 0.9 }); spray('#disc', d, c, 0.3, 12, { v: 2, up: 2.4, cols: DROPS.cuke }); shake = Math.max(shake, 4); }
-    if (e.type === 'kill') { const w = walkers.get(e.id); if (w) w.dead = e.kind !== 'magpie'; if (e.kind === 'magpie') spray('#shard', d, c, w?.z || 1, 16, { v: 2.2, up: 2, g: 2.4, s0: 0.1, s1: 0.2, life: 1.3, cols: GORE.magpie }); const boss = e.kind === 'yeti'; spray('#disc', d, c, 0.45, boss ? 46 : 10, { v: boss ? 5 : 2.4, up: boss ? 6 : 3.4, s0: 0.05, s1: 0.13, cols: GORE[e.kind] }); spray('smoke', d, c, 0.4, boss ? 22 : 5, { v: boss ? 3 : 1.1, up: 1, g: 0, s0: 0.25, s1: 0.5, grow: 1, life: 0.7, alpha: 0.65 }); if (e.kind === 'frost' || e.kind === 'spiky') spray('shards', d, c, 0.5, 4, { v: 2.4, up: 3, s0: 0.2, s1: 0.34 }); if (boss) shake = 18; }
+    if (e.type === 'kill') { const w = walkers.get(e.id); if (w) w.dead = e.kind !== 'magpie'; if (e.kind === 'magpie') spray('#shard', d, c, w?.z || 1, 16, { v: 2.2, up: 2, g: 2.4, s0: 0.1, s1: 0.2, life: 1.3, cols: GORE.magpie }); const boss = !!CFG.foes[e.kind].boss; spray('#disc', d, c, 0.45, boss ? 46 : 10, { v: boss ? 5 : 2.4, up: boss ? 6 : 3.4, s0: 0.05, s1: 0.13, cols: GORE[e.kind] }); spray('smoke', d, c, 0.4, boss ? 22 : 5, { v: boss ? 3 : 1.1, up: 1, g: 0, s0: 0.25, s1: 0.5, grow: 1, life: 0.7, alpha: 0.65 }); if (e.kind === 'frost' || e.kind === 'spiky' || e.kind === 'kara') spray('shards', d, c, 0.5, 4, { v: 2.4, up: 3, s0: 0.2, s1: 0.34 }); if (boss) shake = 18; }
     if (e.type === 'hoop') { spray('#shard', d, KEG, 0.5, 18, { v: 3, up: 4, s0: 0.06, s1: 0.14, life: 0.9, cols: [[1, 0.8, 0.35], [0.8, 0.5, 0.2]] }); wave(d, KEG, 1.3, [1, 0.75, 0.3]); shake = Math.max(shake, 7); return; }
     if (e.type === 'leak') { spray('stave', d, KEG, 0.5, 9, { v: 3, up: 4.6, s0: 0.7, s1: 0.95, life: 1.2 }); splash('cuke', d, KEG, 2.4, true); shake = 14; }
     if (e.type === 'ice') { spray('shards', d, c, 0.6, 4, { v: 1.8, up: 2.2, s0: 0.16, s1: 0.26 }); wave(d, c, 0.8, [0.6, 0.85, 1]); }
     if (e.type === 'snowball') {
-      const b = g.foes.find(f => f.kind === 'yeti'), w = b && walkers.get(b.id); if (w) w.roar = [t, t + 0.7];
+      const b = g.foes.find(f => CFG.foes[f.kind].boss), w = b && walkers.get(b.id); if (w) w.roar = [t, t + 0.7];
       const from = e.tr + FEET; act(0.55, k => { const f = frames.snowball, [ax, ay] = spot(from, e.x - 0.8, 2.2), [bx, by, m] = spot(d, c, 0.4), s = 52 / f.w * m * big, [l, r] = light(d, c); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, mix(ax, bx, k), mix(ay, by, k) - Math.sin(k * 3.14) * 120 * m, s, s, { rot: -k * 7, left: l, right: r }); }, 8);
       acts[acts.length - 1].done = () => spray('smoke', d, c, 0.5, 8, { v: 1.6, up: 1.6, g: 3, s0: 0.16, s1: 0.32, grow: 0.8, life: 0.6 });
     }
     if (e.type === 'boss') {
-      const b = g.foes.find(f => f.kind === 'yeti'); shake = 12; if (!b) return;
-      walkers.set(b.id, { x: b.x, toss: 0, kind: 'yeti', row: b.row, roar: [t + 0.75, t + 2.1] }); const [x, y] = spot(b.row + FEET, 7.6, 1.3); cutTo(x, y, 1.45, 2.6);
+      const b = g.foes.find(f => CFG.foes[f.kind].boss); shake = 12; if (!b) return;
+      walkers.set(b.id, { x: b.x, toss: 0, kind: b.kind, row: b.row, roar: [t + 0.75, t + 2.1] }); const [x, y] = spot(b.row + FEET, 7.6, 1.3); cutTo(x, y, 1.45, 2.6);
       // рёв: камера дрожит, из пасти валит морозный пар
       act(1.3, k => { shake = Math.max(shake, 6 * (1 - k)); if (Math.random() < 0.75) spray('smoke', b.row + FEET + 0.5, b.x - 0.75, 2.15, 1, { v: 0.9, wind: -4.6, up: 0.5, g: 0.6, s0: 0.2, s1: 0.42, grow: 1.7, life: 0.75, alpha: 0.42 }); }, 8, 0.75);
     }
@@ -894,7 +987,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
   // Попал ли палец в печку или в дрова рядом с ней
   function stove(px, py) { px = (px - lens.x) / lens.z + lens.x; py = (py - lens.y) / lens.z + lens.y; const x = (px - ox) / K; return x > -10 && x < 215 && py > sy(200) && py < sy(500); }
   // Попал ли палец в висящий фонарь
-  function lantern(px, py) { px = (px - lens.x) / lens.z + lens.x; py = (py - lens.y) / lens.z + lens.y; const [x, y, k] = spot(hang.d, hang.c, 1.62), h = 112 * k * big; return night > 0.5 && Math.abs(px - x) < Math.max(26, 36 * k * big) && py < y + 8 && py > y - h; }
+  function lantern(px, py) { px = (px - lens.x) / lens.z + lens.x; py = (py - lens.y) / lens.z + lens.y; if (yard) { const [x, y, k] = coalpit(), m = 40 * k * big; return Math.abs(px - x) < Math.max(22, m) && py < y + 8 && py > y - Math.max(40, m * 2); } const [x, y, k] = spot(hang.d, hang.c, 1.62), h = 112 * k * big; return night > 0.5 && Math.abs(px - x) < Math.max(26, 36 * k * big) && py < y + 8 && py > y - h; }
   // Попал ли палец в кота на печи
   function cat(px, py) { px = (px - lens.x) / lens.z + lens.x; py = (py - lens.y) / lens.z + lens.y; const [x, y, k] = slab(); return Math.abs(px - x) < Math.max(26, 66 * k) && py < y + 6 && py > y - Math.max(48, 128 * k); }
   const project = (r, x, z = 0.9) => spot(r + FEET, x, z).slice(0, 2);
@@ -904,12 +997,13 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     q.imageSmoothingQuality = 'high'; if (mood === 'ice') { draw(pose(kind, 'scared'), s * 0.84); draw(frames.ice, px * 0.96 / frames.ice.h, 0.56); } else draw(f, s); void img;
     return c.toDataURL();
   }
-  function reset() { worn.clear(); dugAt.clear(); night = 0; hang.on = 1; hang.sway = hang.v = 0; born.clear(); shot.clear(); risen.clear(); walkers.clear(); dying.length = acts.length = bits.length = flashes.length = 0; hint.t = 0; gust = heat = 0; take.t = puss.t = puss.home = puss.cuff = 9; }
+  function reset() { worn.clear(); piled.clear(); blowing = 0; dugAt.clear(); night = 0; hang.on = 1; hang.sway = hang.v = 0; born.clear(); shot.clear(); risen.clear(); walkers.clear(); dying.length = acts.length = bits.length = flashes.length = 0; hint.t = 0; gust = heat = 0; take.t = puss.t = puss.home = puss.cuff = 9; }
+  const preload = () => { if (!scenes.yard) bring('yard'); };   // двор скачивается заранее, пока игрок в меню
   const intro = () => cutTo(1165 * K + ox, sy(255), 1.9, 3, true); // начало сцены: зимняя ночь за дверью, потом весь погреб
   const skip = () => { take.t = take.len; };
   // Настройки игрока: яркость от -1 до 1 и чёткость: auto, high или low
   function tune(o) { bright = o.bright * (o.bright > 0 ? 0.9 : 0.6); bars = o.bars; if (o.quality !== quality) { quality = o.quality; sharp = 2; lag = 0; resize(...inset); } }
   const info = () => ({ quads: LIMIT, bars, quality, bright, dots: canvas.width, sharp, W, H, K, tall, big, bits: bits.length, walkers: walkers.size });
   setup(); resize(); onProgress(1);
-  return { frame, react, cell, stove, lantern, cat, project, portrait, resize, reset, intro, skip, tune, info };
+  return { preload, frame, react, cell, stove, lantern, cat, project, portrait, resize, reset, intro, skip, tune, info };
 }

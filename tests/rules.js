@@ -145,5 +145,23 @@ const box=(...d)=>{const g=S.create({seed:9,level:at('storm'),deck:['cuke','cab'
 {const all=S.recipes;ok('рецепты: на первых сценах их нет, дальше только открытые',all.length===3&&S.pool(1,all).length===1&&S.pool(3,all).length===5&&S.pool(3,[]).length===2&&S.pool(at('boss'),['kvas']).length===7);const g=S.create({level:at('boss'),deck:S.pool(at('boss'),all)});ok('больше шести в бой не взять',g.deck.length===6)}
 {let good=1;const seen=new Set();for(let i=0;i<400;i++){const q=S.daily(new Date(Date.UTC(2027,0,1+i)).toISOString().slice(0,10)),lv=CFG.levels[q.level],n=q.deck.filter(k=>S.recipes.includes(k));seen.add(n[0]);if(n.length!==1||q.deck.length>6||(lv.task.stat==='chain'&&!q.deck.includes('adj')))good=0}ok('в вызове дня всегда гостит один новый рецепт',good&&seen.size===3)}
 {const p=P.clean({v:3,orders:{done:1},deck:['kvas','x','cuke']},CFG);ok('рецепты открываются за заказы',P.known(p,CFG).length===0&&p.deck.join()==='kvas,cuke');const g=S.create({level:0});g.status='lost';g.stats[p.orders.list[0].k]=999;const q=P.add(p,g,S);ok('и об этом говорят в итогах',q.recipes.join()==='mush'&&P.known(p,CFG).join()==='mush')}
+// Двор
+const yard=(seed=9)=>{const g=S.create({seed,level:at('yard')});g.queue=[{t:9999,kind:'spore',row:0}];g.next=0;g.drifts.fill(null);g.lamp.r=g.lamp.tr=4;g.lamp.c=g.lamp.tc=8;g.salt=999;return g};
+{const g=S.create({seed:3,level:at('yard')});ok('во дворе сразу лежат сугробы и стоит жаровня',g.drifts.filter(Boolean).length===8&&!!g.lamp&&!g.dim);const i=g.drifts.findIndex(Boolean);g.salt=999;ok('в сугроб банку не поставить',S.place(g,'cuke',S.rowOf(i),S.colOf(i))==='snow')}
+{const g=yard();g.drifts[idx(2,4)]={melt:0};g.drifts[idx(0,4)]={melt:0};S.carry(g,2,4);const e=run(g,8);ok('жаровня топит сугроб рядом, а дальний лежит',!g.drifts[idx(2,4)]&&!!g.drifts[idx(0,4)]&&e.some(q=>q.type==='thaw')&&g.stats.thawed===1)}
+{const g=yard();g.drifts[idx(2,3)]={melt:0};put(g,'cuke',2,2,1);S.open(g,2,2);ok('рассол смывает сугроб',!g.drifts[idx(2,3)])}
+{const g=yard();put(g,'cuke',2,2,1);put(g,'cuke',4,2,1);S.carry(g,4,2);run(g,1.5);g.warn=.01;run(g,.2);ok('у жаровни банка не мёрзнет, а поодаль мёрзнет',g.jars[idx(2,2)].ice>0&&!(g.jars[idx(4,2)].ice>0));ok('метель наметает сугробы',g.drifts.filter(Boolean).length===4)}
+{const g=yard();put(g,'cuke',2,0,1);const a=foe(g,'spore',2,5),b=foe(g,'spore',3,5);a.hp=b.hp=1e4;g.wind={warn:0,t:9,way:1};run(g,3);ok('ветер сносит дольки на соседний ряд',a.hp===1e4&&b.hp<1e4&&g.stats.bent>0)}
+{const g=yard();put(g,'cuke',2,0,1);const a=foe(g,'spore',2,2);a.hp=1e4;g.wind={warn:0,t:9,way:1};run(g,1.5);ok('вблизи долька летит прямо',a.hp<1e4)}
+{const g=yard();put(g,'cuke',2,3,1);const f=foe(g,'goat',2,4.3);f.hp=1e4;const e=run(g,4);ok('коза перепрыгивает первую банку',e.some(q=>q.type==='leap')&&f.x<3&&g.stats.leapt===1,f.x)}
+{const g=yard();put(g,'cab',2,3,1);const f=foe(g,'goat',2,4.3);f.hp=1e4;const e=run(g,4);ok('капусту коза не перепрыгивает, а ест',!e.some(q=>q.type==='leap')&&f.eating&&f.x>3)}
+{const crash=(set)=>{const g=yard();set(g);const f=foe(g,'sled',2,7.5);f.hp=1e4;f.ride=true;const e=run(g,5);return[g,f,e.find(q=>q.type==='crash')]};
+let [g,f,e]=crash(g=>put(g,'cuke',2,3,1));ok('санки врезаются в банку и калечат её',e.how==='jar'&&!f.ride);
+[g,f,e]=crash(g=>put(g,'cab',2,3,1));ok('капуста держит удар саней',e.how==='cab');
+[g,f,e]=crash(g=>{g.drifts[idx(2,4)]={melt:0}});ok('в сугробе санки опрокидываются, а сугроб разлетается',e.how==='snow'&&!g.drifts[idx(2,4)]&&g.stats.spilled===1);
+[g,f,e]=crash(()=>0);ok('у бочек санки встают сами',e.how==='stop'&&f.x>CFG.gate)}
+{const g=yard();put(g,'cuke',2,3,1);S.spawn(g,'finch',2,6);g.foes[0].hp=1e4;const e=run(g,12);ok('снегирь морозит первую банку',e.some(q=>q.type==='bomb'&&q.ok&&q.jar)&&g.stats.frozen===1);const h=yard();S.carry(h,2,3);run(h,1.5);put(h,'cuke',2,3,1);S.spawn(h,'finch',2,6);h.foes[0].hp=1e4;const e2=run(h,12);ok('у жаровни снежок тает на лету',e2.some(q=>q.type==='bomb'&&!q.ok)&&!h.stats.frozen)}
+{const g=yard();S.spawn(g,'kara',2,8);const f=g.foes[0],hp=f.hp,A=f.armor;f.x=6;put(g,'cuke',2,2,1);run(g,2);ok('доспех Карачуна держит дольки',f.hp===hp&&f.armor<A&&A-f.armor<30,A-f.armor);f.armor=10;f.x=3;S.open(g,2,2);const e=run(g,.3);ok('рассол ломает доспех, и Карачун оглушён',!f.armor&&f.dizzy>2&&e.some(q=>q.type==='shatter'))}
+{ok('вызов дня бывает только в погребе',Array.from({length:200},(_,i)=>S.daily(new Date(Date.UTC(2027,0,1+i)).toISOString().slice(0,10)).level).every(l=>!CFG.levels[l].yard))}
 console.log(bad?`ИТОГ: ${bad} провалов`:'ИТОГ: все правила на месте');
 if(bad)process.exitCode=1; // чтобы упавшая проверка остановила выкладку

@@ -4,7 +4,7 @@
   'use strict';
 
   // Столбцы поля идут от LEFT до COLS - 1. Столбец у самых бочек появился позже остальных и получил номер -1, чтобы волны, свет и метель остались на своих местах
-  const ROWS = 5, LEFT = -1, COLS = 9, SPAN = COLS - LEFT, STEP = 1 / 30, VERSION = 12; // VERSION растёт, когда старое сохранение боя уже не подходит
+  const ROWS = 5, LEFT = -1, COLS = 9, SPAN = COLS - LEFT, STEP = 1 / 30, VERSION = 13; // VERSION растёт, когда старое сохранение боя уже не подходит
 
   const CFG = {
     drip: 5, barrel: 5, gate: LEFT,              // бочки стоят за первым столбцом: пройдя его, враг до них добрался
@@ -38,6 +38,14 @@
     snow: { open: 3, fire: 2, pool: 30, crush: 2.5 },
     // мыши: стая бежит по одному ряду, кружочки свистят над ними, банки им не помеха, и каждая уносит из погреба steal соли. Бочки им не нужны
     mice: { pack: 6, gap: 0.6, warn: 2.5, steal: 15, flee: 1 },
+    // двор: открытое небо. Банки зреют медленнее, метель морозит почти всё поле и наметает drop сугробов, а вместо фонаря ходит жаровня: греет три клетки на три и топит снег
+    yard: { zones: [1, 0.88, 0.75], from: 1, boots: 4, drop: 4, melt: 4 },
+    // ветер: после warn секунд дует len секунд и за bend клеток полёта сносит дольку на соседний ряд
+    wind: { warn: 3, len: 11, bend: 2.5 },
+    goat: { leap: 1.5, time: 0.6 },              // коза перемахивает первую банку, но капусту сперва съест
+    sled: { speed: 1.5, hit: 140, dizzy: 2, stop: 1.6 }, // саночник летит, пока не врежется; ближе stop клеток к бочкам снег стоптан, и санки встают
+    finch: { ice: 5, drop: 3 },                  // снегирь роняет снежок на первую же банку, а не найдёт её до drop клеток, наметёт сугроб
+    kara: { dull: 0.25, sharp: 1.5, every: 10 }, // пока цел ледяной доспех, обычные удары по Карачуну вчетверо слабее, а рассол и огонь его плавят
     // кладовая: вещь открывается, когда на всех сценах набрано at крышек; use: без чего на сцене она бесполезна. В бой берут slots штук
     shelf: { slots: 2, things: {
       sack:   { name: 'Мешок соли', at: 3, salt: 75 },
@@ -134,6 +142,10 @@
       mole:  { name: 'Крот',      pts: 30, hp: 300,  speed: 0.17, bite: 26, digs: true, shines: true },
       snowman: { name: 'Снеговик', pts: 35, hp: 300, speed: 0.15, bite: 0,  icy: true, snow: true },
       mouse: { name: 'Мышь',      pts: 5,  hp: 28,   speed: 0.7,  bite: 0,  slips: true },
+      goat:  { name: 'Коза',      pts: 25, hp: 330,  speed: 0.19, bite: 26, leaps: true },
+      sled:  { name: 'Саночник',  pts: 25, hp: 260,  speed: 0.16, bite: 22, sleds: true, weak: 'cab' },
+      finch: { name: 'Снегирь',   pts: 20, hp: 110,  speed: 0.3,  bite: 0,  flies: true, lofty: true, bombs: true, weak: 'dill' },
+      kara:  { name: 'Карачун',   pts: 800, hp: 4200, speed: 0.042, bite: 100, boss: true, icy: true, armor: 1500 },
     },
     // Мерзляк, раненный наполовину, срывается на бег и сносит первую банку. Останавливают капуста и лужа: в ней он поскользнётся
     rush: { at: 0.5, speed: 5.5, hit: 180, dizzy: 3 },
@@ -173,6 +185,23 @@
         task: { text: 'Засоли йети', stat: 'pickled', least: 1 } },
       // Сцена без конца: time это длина одной ночи, а в mix вместо доли сцены номер ночи, с которой враг приходит
       { id: 'long', name: 'Долгая зима', endless: true, goals: [5, 10, 15], time: 42, salt: 350, pace: 1.1, logs: 2, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], mix: { spore: [1, 1], frost: [0.5, 2], spiky: [0.4, 3], bee: [0.4, 3], puff: [0.4, 4], mole: [0.3, 5], ghost: [0.4, 6], snowman: [0.35, 7] }, big: [] },
+      // Двор над погребом: восемь ночей под открытым небом. drifts: сколько сугробов лежит с самого начала, winds: когда налетает ветер
+      { id: 'yard', name: 'За порогом', yard: true, drifts: 8, time: 160, salt: 300, pace: 2.8, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], mix: { spore: [1, 0], frost: [0.4, 0.12], spiky: [0.3, 0.25], bee: [0.25, 0.35], snowman: [0.22, 0.3] }, big: [0.5, 0.9], storms: [70, 132],
+        task: { text: 'Растопи восемь сугробов', stat: 'thawed', least: 8 } },
+      { id: 'goat', name: 'Коза-дереза', yard: true, drifts: 5, time: 165, salt: 300, pace: 2.6, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], foe: 'goat', mix: { spore: [1, 0], goat: [0.65, 0.05], bee: [0.25, 0.3], frost: [0.3, 0.25], spiky: [0.3, 0.35] }, big: [0.5, 0.9], storms: [100],
+        task: { text: 'Пусть козы перепрыгнут не больше трёх банок', stat: 'leapt', most: 3 } },
+      { id: 'wind', name: 'Злой ветер', yard: true, drifts: 5, time: 170, salt: 300, pace: 2, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], mix: { spore: [1, 0], goat: [0.35, 0.15], bee: [0.3, 0.2], frost: [0.4, 0.3] }, big: [0.5, 0.9], winds: [28, 62, 98, 136],
+        task: { text: 'Попади десять раз дольками, которые снёс ветер', stat: 'bent', least: 10 } },
+      { id: 'sled', name: 'С горки', yard: true, drifts: 6, time: 170, salt: 325, pace: 1.85, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], foe: 'sled', mix: { spore: [1, 0], sled: [0.55, 0.04], goat: [0.3, 0.3], puff: [0.3, 0.3] }, big: [0.45, 0.9], winds: [80], mice: [118],
+        task: { text: 'Опрокинь четырёх саночников лужей или сугробом', stat: 'spilled', least: 4 } },
+      { id: 'finch', name: 'Снегириный налёт', yard: true, drifts: 5, time: 175, salt: 300, pace: 2.1, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], foe: 'finch', mix: { spore: [1, 0], finch: [0.7, 0.05], sled: [0.3, 0.2], spiky: [0.35, 0.25], frost: [0.3, 0.35] }, big: [0.5, 0.9], winds: [120], thief: [90, 150],
+        task: { text: 'Пусть замёрзнет не больше трёх банок', stat: 'frozen', most: 3 } },
+      { id: 'purga', name: 'Пурга', yard: true, drifts: 9, time: 185, salt: 325, pace: 2, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], mix: { spore: [1, 0], goat: [0.4, 0.1], sled: [0.4, 0.15], finch: [0.35, 0.2], snowman: [0.3, 0.3], frost: [0.4, 0.3] }, big: [0.45, 0.9], storms: [38, 82, 126, 164], winds: [60, 146],
+        task: { text: 'Засоли двенадцать врагов', stat: 'salted', least: 12 } },
+      { id: 'coals', name: 'Ни огонька', yard: true, dark: true, drifts: 5, time: 190, salt: 325, pace: 2, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], mix: { spore: [1, 0], ghost: [0.4, 0.08], sled: [0.35, 0.15], goat: [0.4, 0.2], mole: [0.25, 0.25], finch: [0.3, 0.35], puff: [0.3, 0.4] }, big: [0.4, 0.68, 0.92], storms: [104], winds: [70, 150], mice: [54],
+        task: { text: 'Побей двадцать врагов в свете жаровни', stat: 'lamplit', least: 20 } },
+      { id: 'kara', name: 'Карачун', yard: true, drifts: 6, time: 225, salt: 375, pace: 1.9, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], foe: 'kara', mix: { spore: [1, 0], goat: [0.4, 0.08], sled: [0.4, 0.15], finch: [0.35, 0.2], frost: [0.4, 0.25], snowman: [0.25, 0.3], puff: [0.3, 0.4] }, big: [0.4], storms: [66, 170], winds: [36], mice: [130], boss: 0.45,
+        task: { text: 'Засоли Карачуна', stat: 'pickled', least: 1 } },
     ],
   };
 
@@ -198,10 +227,11 @@
   // Пригодится ли вещь на этой сцене
   function useful(level, k) {
     const lv = CFG.levels[level], use = CFG.shelf.things[k].use;
-    return !use || (use === 'dark' ? !!(lv.dark || lv.dusk || lv.endless) : use === 'storms' ? !!(lv.storms || lv.endless) : lv[use] !== undefined);
+    return !use || (use === 'dark' ? !!(lv.dark || lv.dusk || lv.endless || lv.yard) : use === 'storms' ? !!(lv.storms || lv.endless) : lv[use] !== undefined);
   }
   const heatLen = g => CFG.stove.len + (has(g, 'logs') ? CFG.shelf.things.logs.len : 0) + home(g, 'stove');
-  const coldFrom = g => (has(g, 'boots') || CFG.storm).from;               // с какой клетки метель морозит банки
+  const outside = g => !!CFG.levels[g.level].yard;                        // бой идёт во дворе
+  const coldFrom = g => (outside(g) ? (has(g, 'boots') ? CFG.yard.boots : CFG.yard.from) : (has(g, 'boots') || CFG.storm).from);               // с какой клетки метель морозит банки
   const wide = g => (has(g, 'wick') || { wide: CFG.dark.near }).wide;      // на сколько клеток влево и вправо светит фонарь
   const upCost = (g, kind, lv) => Math.round(CFG.jars[kind].up[lv - 1].cost * (has(g, 'press') ? CFG.shelf.things.press.price : 1) * (1 - trick(g, 'hand'))); // закатка с уровня lv на следующий
 
@@ -235,9 +265,10 @@
       for (let i = 0; i < n; i++) out.push({ t: x + CFG.crowd + i * 0.7, kind: pick(x / T), row });
     }
     for (const t of lv.storms || []) out.push({ t, storm: true });
+    for (const t of lv.winds || []) out.push({ t, wind: true });
     for (const t of lv.thief || []) out.push({ t, kind: 'magpie', row: 0 });
     for (const t of lv.mice || []) pack(g, out, t);
-    if (lv.boss) out.push({ t: lv.boss * T, kind: 'yeti', row: 2 });
+    if (lv.boss) out.push({ t: lv.boss * T, kind: lv.foe, row: 2 });
     out.sort((a, b) => a.t - b.t);
     // раз в полминуты кто-то из пеших врагов тащит полено
     if (lv.logs !== undefined) for (let t = 14; t < T; t += CFG.stove.every) { const q = out.find(q => q.t >= t && !q.log && carries(q.kind)); if (q) q.log = true; }
@@ -256,7 +287,7 @@
     if (n > 3 && n % 2 === 0) pack(g, out, from + 16);
     out.sort((a, b) => a.t - b.t);
     const carrier = out.find(q => carries(q.kind)); if (carrier) carrier.log = true;
-    g.queue = out; g.next = 0; g.dawn = g.t; g.lamp = n % 3 === 0 ? g.lamp || lantern() : null;
+    g.queue = out; g.next = 0; g.dawn = g.t; g.lamp = n % 3 === 0 ? g.lamp || lantern() : null; g.dim = !!g.lamp;
     emit(g, 'night', { n, dark: !!g.lamp });
   }
   const lantern = () => { const [r, c] = CFG.dark.home; return { r, c, tr: r, tc: c, out: 0 }; };
@@ -277,7 +308,7 @@
   function daily(date) {
     let h = 2166136261; for (const ch of date) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
     const g = { rng: h | 0 }, take = list => list.splice(Math.floor(rnd(g) * list.length), 1)[0]; rnd(g); rnd(g);
-    const level = CFG.day.from + Math.floor(rnd(g) * (CFG.levels.length - 1 - CFG.day.from)), lv = CFG.levels[level], all = Object.keys(CFG.twists).filter(k => suits(lv, k)), one = take(all), bad = [one, take(all.filter(k => CFG.twists[one].not !== k && CFG.twists[k].not !== one))];
+    const level = CFG.day.from + Math.floor(rnd(g) * (CFG.levels.findIndex(l => l.endless) - CFG.day.from)), lv = CFG.levels[level], all = Object.keys(CFG.twists).filter(k => suits(lv, k)), one = take(all), bad = [one, take(all.filter(k => CFG.twists[one].not !== k && CFG.twists[k].not !== one))];
     const good = Object.keys(CFG.tricks).filter(k => { const q = CFG.tricks[k]; return !q.now && k !== 'fame' && !(k === 'mint' && (bad.includes('catless') || !lv.cat)) && !(k === 'grater' && !lv.jars.includes('horse')); });
     const guest = take([...recipes]), deck = [...lv.jars.filter(k => lv.jars.length < CFG.deck.slots || k !== (lv.task.stat === 'chain' ? 'honey' : 'adj')), guest]; // в гости приходит один из новых рецептов, даже если он ещё не открыт
     return { seed: Math.floor(rnd(g) * 1e9), level, day: date, deck, twist: bad, tricks: { [take(good)]: 1, [take(good)]: 1 } };
@@ -309,11 +340,11 @@
     const lv = CFG.levels[level]; kit = [...new Set(kit)].filter(k => CFG.shelf.things[k] && useful(level, k)).slice(0, CFG.shelf.slots);
     const g = {
       v: VERSION, seed, level, kit, day, deck: deck ? [...new Set(deck)].filter(k => CFG.jars[k]).slice(0, Math.max(CFG.deck.slots, lv.jars.length)) : [...lv.jars], twist, odds: Object.assign({}, ...twist.map(k => CFG.twists[k])), tricks: { ...tricks }, home: Object.fromEntries(Object.keys(CFG.home).map(k => [k, Math.min(CFG.home[k].price.length, Math.max(0, built[k] | 0))]).filter(q => q[1])), offer: null, rng: seed | 0, t: 0, status: 'play', salt: lv.salt, barrel: CFG.barrel, kegs: Array(ROWS).fill(true),
-      jars: Array(ROWS * SPAN).fill(null), mold: Array(ROWS * SPAN).fill(null), holes: Array(ROWS * SPAN).fill(null), lamp: lv.dark || twist.includes('dark') ? lantern() : null, night: 0, dawn: 0,
+      jars: Array(ROWS * SPAN).fill(null), mold: Array(ROWS * SPAN).fill(null), holes: Array(ROWS * SPAN).fill(null), drifts: Array(ROWS * SPAN).fill(null), wind: { warn: 0, t: 0, way: 1 }, dim: !!lv.dark || twist.includes('dark'), lamp: lv.yard || lv.dark || twist.includes('dark') ? lantern() : null, night: 0, dawn: 0,
       foes: [], shots: [], lobs: [], rolls: [], pools: [], queue: [], next: 0, id: 1, storm: 0, warn: 0, logs: lv.logs || 0, heat: 0, events: [],
       score: 0, series: 0, hot: 0,
       cat: lv.cat && !twist.includes('catless') ? { on: false, nap: CFG.cat.first, r: 0, x: 0, met: [], n: 0 } : null, broom: 0,
-      stats: { placed: 0, opened: 0, raised: 0, crowned: 0, burst: 0, eaten: 0, killed: 0, earned: 0, cleaned: 0, salted: 0, pickled: 0, stoked: 0, frozen: 0, stolen: 0, returned: 0, chain: 0, lamplit: 0, blown: 0, plugged: 0, crawled: 0, runs: 0, paw: 0, caught: 0, series: 0, crushed: 0, melted: 0, nicked: 0, tricks: 0 },
+      stats: { placed: 0, opened: 0, raised: 0, crowned: 0, burst: 0, eaten: 0, killed: 0, earned: 0, cleaned: 0, salted: 0, pickled: 0, stoked: 0, frozen: 0, stolen: 0, returned: 0, chain: 0, lamplit: 0, blown: 0, plugged: 0, crawled: 0, runs: 0, paw: 0, caught: 0, series: 0, crushed: 0, melted: 0, nicked: 0, tricks: 0, thawed: 0, leapt: 0, bent: 0, spilled: 0 },
     };
     g.salt += home(g, 'salt'); g.hoop = home(g, 'hoop');
     if (has(g, 'sack')) g.salt += CFG.shelf.things.sack.salt;
@@ -321,6 +352,7 @@
     if (g.cat) g.cat.nap *= (has(g, 'cream') || { nap: 1 }).nap * (1 - trick(g, 'mint') - home(g, 'cat'));
     if (has(g, 'broom')) g.broom = CFG.shelf.things.broom.sweeps;
     if (lv.endless) night(g, lv); else g.queue = schedule(g, plan(g));
+    if (lv.drifts) snowfall(g, lv.drifts);
     return g;
   }
 
@@ -340,7 +372,7 @@
   function fuse(g, r, c) { const n = spoils(g, r, c); return n ? (1 - g.jars[idx(r, c)].rot) / n : Infinity; }
   function wait(g, r, c) { const jar = g.jars[idx(r, c)]; return Math.max(0, CFG.ripen[jar.lv - 1] - jar.age) / pace(g, r, c); }
   // Как быстро банка зреет на этой клетке
-  const pace = (g, r, c) => CFG.zones[zoneOf(c)] * (warmed(g, r, c) ? CFG.warm : 1) * (g.heat > 0 ? CFG.stove.ripen : 1) * (1 + trick(g, 'warm') + home(g, 'warm'));
+  const pace = (g, r, c) => (outside(g) ? CFG.yard : CFG).zones[zoneOf(c)] * (warmed(g, r, c) ? CFG.warm : 1) * (g.heat > 0 ? CFG.stove.ripen : 1) * (1 + trick(g, 'warm') + home(g, 'warm'));
   // Доля пути: до зрелости, до полной цены или до взрыва
   function progress(jar) {
     const s = stage(jar), need = CFG.ripen[jar.lv - 1];
@@ -362,8 +394,12 @@
   function hit(g, foe, damage, how) {
     if (foe.hp <= 0) return true;
     if (CFG.foes[foe.kind].snow && how !== 'broom') { damage *= { brine: CFG.snow.open, fire: CFG.snow.fire }[how] || 0; if (!damage) return false; }
+    if (foe.armor > 0) return chip(foe, damage * (how ? CFG.kara.sharp : CFG.kara.dull));
     foe.hp -= damage; foe.flash = 0.12; return true;
   }
+
+  // Ледяной доспех: пока он цел, до самого Карачуна не добраться
+  function chip(f, damage) { f.armor = Math.max(0, f.armor - damage); f.flash = 0.12; if (!f.armor) f.broken = true; return true; }
 
   const covers = (f, r) => (CFG.foes[f.kind].boss ? Math.abs(f.row - r) <= 1 : f.row === r);
   const aloft = f => f.high > 0.15 || !!f.under; // сорока высоко, крот под землёй: не достать ни того, ни другого
@@ -376,7 +412,7 @@
   const under = (g, r, x) => { const L = g.lamp; return !!L && L.out <= 0 && Math.abs(r - L.r) <= CFG.dark.near && Math.abs(x - L.c - 0.5) <= wide(g); };
   // Видно ли, что происходит в этом месте
   function lit(g, r, x) {
-    const D = CFG.dark; if (!g.lamp || g.heat > 0 || x < D.stove || x >= D.door || under(g, r, x)) return true;
+    const D = CFG.dark; if (!g.dim || g.heat > 0 || x < D.stove || x >= D.door || under(g, r, x)) return true;
     if (g.pools.some(p => (p.len - p.t < D.flash || CFG.jars[p.kind].pool.glow) && within(p, r, x))) return true;
     return !!warmed(g, r, Math.min(COLS - 1, Math.floor(x))) || g.foes.some(f => CFG.foes[f.kind].shines && !f.under && f.hp > 0 && Math.abs(f.row - r) <= 1 && Math.abs(f.x - x) <= 1.5);
   }
@@ -386,7 +422,7 @@
     const L = g.lamp; if (g.status !== 'play' || !L || !inside(r, c)) return 'no';
     L.tr = r; L.tc = c; L.out = Math.min(L.out, CFG.dark.relight); emit(g, 'carry', { r, c }); return '';
   }
-  function douse(g) { const L = g.lamp; if (!L || L.out > 0 || g.heat > 0) return; L.out = CFG.dark.out; g.stats.blown++; emit(g, 'blown', { r: L.r, c: L.c }); }
+  function douse(g) { const L = g.lamp; if (!L || L.out > 0 || g.heat > 0 || outside(g)) return; L.out = CFG.dark.out; g.stats.blown++; emit(g, 'blown', { r: L.r, c: L.c }); }
   function stepLamp(g, dt) {
     const L = g.lamp, a = L.tr - L.r, b = L.tc - L.c, far = Math.hypot(a, b), k = far > 0 ? Math.min(1, CFG.dark.speed * dt / far) : 0; L.r += a * k; L.c += b * k;
     if (L.out > 0) { L.out = g.heat > 0 ? 0 : L.out - dt; if (L.out <= 0) { L.out = 0; emit(g, 'relit', { r: L.r, c: L.c }); } }
@@ -413,6 +449,7 @@
       const j = inside(r + a, c + b) && g.jars[idx(r + a, c + b)];
       if (j && CFG.jars[j.kind].warms) best = Math.max(best, spec(j).haste || 1);
     }
+    if (!best && outside(g) && under(g, r, c + 0.5)) best = 1; // жаровня греет, как сбитень
     if (!best && g.pools.some(p => CFG.jars[p.kind].pool.warm && within(p, r, c + 0.5))) best = 1; // лужа сбитня тоже греет
     return best;
   }
@@ -421,6 +458,7 @@
     if (g.status !== 'play' || !inside(r, c) || !g.deck.includes(kind)) return 'no';
     if (g.jars[idx(r, c)]) return 'busy';
     if (g.mold[idx(r, c)]) return 'mold';
+    if (g.drifts[idx(r, c)]) return 'snow';
     if (g.salt < CFG.jars[kind].cost) return 'salt';
     return '';
   }
@@ -484,7 +522,7 @@
     area(g, r, c, o.damage * k, o.push && o.push * (0.7 + jar.lv * 0.3), reach, true);
     for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) {
       if (!inside(r + a, c + b)) continue; const i = idx(r + a, c + b);
-      if (g.mold[i]) { g.mold[i] = null; g.stats.cleaned++; } if (g.holes[i]) plug(g, r + a, c + b, 'brine');
+      if (g.mold[i]) { g.mold[i] = null; g.stats.cleaned++; } if (g.holes[i]) plug(g, r + a, c + b, 'brine'); if (g.drifts[i]) thaw(g, i);
     }
     if (o.row) for (const f of g.foes) if (covers(f, r) && !aloft(f)) hit(g, f, o.row * (1 + trick(g, 'brew') + home(g, 'brine')), 'fire');
     if (o.gust) for (const f of g.foes) if (CFG.foes[f.kind].flies && !aloft(f) && Math.abs(f.row - r) <= 1) { hit(g, f, o.damage * k); shove(f, o.gust); }
@@ -518,7 +556,18 @@
   }
 
   // На рассоле плесень не растёт
-  const addMold = (g, r, c) => { const i = idx(r, c); if (!g.jars[i] && !g.mold[i] && !g.holes[i] && !g.pools.some(p => within(p, r, c + 0.5))) g.mold[i] = { age: 0 }; };
+  const addMold = (g, r, c) => { const i = idx(r, c); if (!g.jars[i] && !g.mold[i] && !g.holes[i] && !g.drifts[i] && !g.pools.some(p => within(p, r, c + 0.5))) g.mold[i] = { age: 0 }; };
+  // Сугробы: банку на такую клетку не поставить. Тают у жаровни, рядом со сбитнем, от рассола и от жара печи
+  function snowfall(g, n) {
+    const free = g.jars.map((j, i) => i).filter(i => colOf(i) > 0 && colOf(i) < COLS - 1 && !g.jars[i] && !g.mold[i] && !g.holes[i] && !g.drifts[i] && !warmed(g, rowOf(i), colOf(i)));
+    while (n-- > 0 && free.length) heap(g, free.splice(Math.floor(rnd(g) * free.length), 1)[0]);
+  }
+  function heap(g, i) { g.drifts[i] = { melt: 0 }; emit(g, 'heap', { r: rowOf(i), c: colOf(i) }); }
+  function thaw(g, i) { g.drifts[i] = null; g.stats.thawed++; emit(g, 'thaw', { r: rowOf(i), c: colOf(i) }); }
+  function stepDrifts(g, dt) {
+    g.drifts.forEach((q, i) => { if (!q || !(g.heat > 0 || warmed(g, rowOf(i), colOf(i)))) return; q.melt += dt / CFG.yard.melt; if (q.melt >= 1) thaw(g, i); });
+  }
+  const blow = (g, warn) => { Object.assign(g.wind, { warn, way: rnd(g) < 0.5 ? -1 : 1 }); emit(g, 'gust', { way: g.wind.way, warn }); };
   const freeze = (g, jar, time) => { if (g.heat > 0) return false; if (jar.ice <= 0) g.stats.frozen++; jar.ice = Math.max(jar.ice, time); return true; };
 
   function stepJars(g, dt) {
@@ -552,12 +601,12 @@
       if (q.salt) { jar.cd = q.every; g.salt += q.salt; g.stats.earned += q.salt; emit(g, 'grow', { r, c, salt: q.salt }); continue; }
       if (q.lob || q.roll) { if (toss(g, r, c, q, keen(g, jar.kind))) { jar.cd = q.every; emit(g, 'shoot', { r, c, kind: jar.kind, lv: jar.lv }); } else jar.cd = 0; continue; }
       const torch = q.shots && g.jars.some((j, n) => j && j.ice <= 0 && spec(j).torch && rowOf(n) === r && colOf(n) > c);
-      const blind = g.lamp && q.range > 3; // в темноте издали не прицелиться, а хрен бьёт на ощупь
+      const blind = g.dim && q.range > 3, slant = q.shots && g.wind.t > 0 ? g.wind.way : 0; // в темноте издали не прицелиться, а хрен бьёт на ощупь
       const aim = g.foes.filter(f => {
         const d = f.x - c, flies = CFG.foes[f.kind].flies;
         if (f.hp <= 0 || aloft(f) || d > q.range || (blind && d > CFG.dark.touch && !seen(g, f)) || (q.air ? !flies : !q.rows && over(f, torch, !q.shots))) return false;
         if (q.sweep) return d > -1.2 && (covers(f, r) || Math.abs(f.row - r) <= 1);
-        return (d > -0.3 || q.rows > 1) && (covers(f, r) || Math.abs(f.row - r) <= (q.rows || 0));
+        return (d > -0.3 || q.rows > 1) && (covers(f, r) || (slant && d > CFG.wind.bend && covers(f, r + slant)) || Math.abs(f.row - r) <= (q.rows || 0));
       }).sort((a, b) => (q.rows ? !!CFG.foes[b.kind].flies - !!CFG.foes[a.kind].flies : 0) || a.x - b.x);
       if (!aim.length) { jar.cd = 0; continue; }
       jar.cd = q.every;
@@ -570,7 +619,7 @@
   // Пробка кваса летит навесом туда, где в ряду гуще всего, а яблоко катится по полу. Возвращает, было ли в кого
   function toss(g, r, c, q, k) {
     const near = q.roll === 3 || q.lob > 1.2 ? 1 : 0;
-    const list = g.foes.filter(f => { const d = f.x - c - 0.5; return f.hp > 0 && !aloft(f) && !(q.roll && CFG.foes[f.kind].flies) && d > (q.lob ? 0.8 : -0.2) && d <= q.range && (covers(f, r) || Math.abs(f.row - r) <= near) && !(g.lamp && d > CFG.dark.touch && !seen(g, f)); });
+    const list = g.foes.filter(f => { const d = f.x - c - 0.5; return f.hp > 0 && !aloft(f) && !(q.roll && CFG.foes[f.kind].flies) && d > (q.lob ? 0.8 : -0.2) && d <= q.range && (covers(f, r) || Math.abs(f.row - r) <= near) && !(g.dim && d > CFG.dark.touch && !seen(g, f)); });
     if (!list.length) return false;
     if (q.roll) { for (let a = -near; a <= near; a++) roll(g, r + a, c + 0.7, q.damage * k); return true; }
     const crowd = f => list.filter(o => Math.abs(o.x - f.x) <= q.lob).length, best = list.reduce((a, b) => { const x = crowd(a), y = crowd(b); return y > x || (y === x && b.x < a.x) ? b : a; });
@@ -606,6 +655,8 @@
   function stepShots(g, dt) {
     for (const s of g.shots) {
       const from = s.x; s.x += 7 * dt;
+      // ветер сносит дольку вбок: пролетит bend клеток и окажется в соседнем ряду, а с крайнего улетит за забор
+      if (g.wind.t > 0 && !s.bent) { s.slip = (s.slip || 0) + 7 * dt / CFG.wind.bend; s.way = g.wind.way; if (s.slip >= 1) { s.slip = 0; s.bent = true; s.row += s.way; if (s.row < 0 || s.row >= ROWS) { s.dead = true; continue; } } }
       // кружок пролетает над горячим сбитнем третьего уровня и загорается
       if (!s.fire) { const j = inside(s.row, Math.floor(s.x)) && g.jars[idx(s.row, Math.floor(s.x))], hot = j && j.ice <= 0 && spec(j).torch; if (hot) { s.fire = true; s.damage *= hot; } }
       let target = null;
@@ -615,6 +666,7 @@
       if (target) {
         const hard = CFG.foes[target.kind].hard && g.heat <= 0 && !s.fire; // от льда кружочки отскакивают, пока печь не в жару и сами они не горят
         const soft = !hard && !hit(g, target, s.damage, s.fire && 'fire'); // а в снегу застревают
+        if (s.bent) g.stats.bent++;
         s.dead = !s.pierce || hard || soft; s.pierce--; s.seen = target.id; // коронованный огурец пробивает насквозь
         emit(g, hard ? 'clang' : soft ? 'poof' : 'hit', { r: s.row, x: target.x, fire: !!s.fire });
       }
@@ -622,7 +674,7 @@
     g.shots = g.shots.filter(s => !s.dead && s.x < COLS + 0.5);
   }
 
-  const spawn = (g, kind, row, x, more) => { const hp = Math.round(CFG.foes[kind].hp * (g.night > CFG.tough.from ? CFG.tough.grow ** (g.night - CFG.tough.from) : 1) * (g.odds.hp || 1)); g.foes.push({ id: g.id++, kind, row, x, hp, max: hp, flash: 0, eating: false, tossed: 0, cd: 6, ...more }); };
+  const spawn = (g, kind, row, x, more) => { const hp = Math.round(CFG.foes[kind].hp * (g.night > CFG.tough.from ? CFG.tough.grow ** (g.night - CFG.tough.from) : 1) * (g.odds.hp || 1)); g.foes.push({ id: g.id++, kind, row, x, hp, max: hp, flash: 0, eating: false, tossed: 0, cd: 6, ...(CFG.foes[kind].armor && { armor: CFG.foes[kind].armor }), ...(CFG.foes[kind].sleds && { ride: true }), ...(CFG.foes[kind].bombs && { load: true }), ...more }); };
 
   // Сорока выбирает самую прокачанную банку: ей нужна корона. Без короны сойдёт шарф, без шарфа крышка
   function mark(g, f) {
@@ -712,11 +764,25 @@
   }
 
   // Огонь: снеговик от него тает быстрее, чем остальные горят
-  function scorch(f, damage) { f.hp -= damage * (CFG.foes[f.kind].snow ? CFG.snow.fire : 1); f.burn = 0.2; }
+  function scorch(f, damage) { if (f.armor > 0) { chip(f, damage * CFG.kara.sharp); f.burn = 0.2; return; } f.hp -= damage * (CFG.foes[f.kind].snow ? CFG.snow.fire : 1); f.burn = 0.2; }
 
   // Мышь у мешка с солью: берёт сколько унесёт и удирает. Убьёшь по дороге, соль вернётся
   function nick(g, f) {
     const salt = Math.min(CFG.mice.steal, Math.floor(g.salt)); g.salt -= salt; g.stats.nicked += salt; f.sack = salt; f.back = true; f.x = CFG.gate; emit(g, 'nicked', { r: f.row, salt });
+  }
+
+  // Саночник летит под горку. Банка его останавливает, но ей достаётся; лужа и сугроб опрокидывают
+  function slide(g, f, c, jar, wet, dt) {
+    const Q = CFG.sled, pile = inside(f.row, c) && g.drifts[idx(f.row, c)], how = pile ? 'snow' : wet ? 'slip' : jar ? (jar.kind === 'cab' ? 'cab' : 'jar') : f.x < Q.stop ? 'stop' : '';
+    if (!how) { f.x -= Q.speed * (g.storm > 0 ? CFG.storm.rush : 1) * dt; return; }
+    f.ride = false; f.dizzy = how === 'stop' ? 0.6 : Q.dizzy; if (pile) g.drifts[idx(f.row, c)] = null; if (how === 'jar') { jar.hp -= Q.hit; jar.hurt = 0.3; } if (how === 'snow' || how === 'slip') g.stats.spilled++;
+    emit(g, 'crash', { r: f.row, x: f.x, c, how });
+  }
+  // Снегирь несёт снежок: первая банка под ним замерзает, если её никто не греет. Не нашлось банки, вырастет сугроб
+  function bomb(g, f, c, jar) {
+    if (!jar && f.x > CFG.finch.drop) return; f.load = false; const i = inside(f.row, c) ? idx(f.row, c) : -1;
+    const ok = jar ? !warmed(g, f.row, c) && freeze(g, jar, CFG.finch.ice) : i >= 0 && !g.mold[i] && !g.holes[i] && !g.drifts[i] && !warmed(g, f.row, c); if (!jar && ok) heap(g, i);
+    emit(g, 'bomb', { r: f.row, x: f.x, ok: !!ok, jar: !!jar });
   }
 
   function stepFoes(g, dt) {
@@ -724,17 +790,22 @@
       f.flash = Math.max(0, f.flash - dt); f.tossed = Math.max(0, f.tossed - dt); f.burn = Math.max(0, (f.burn || 0) - dt); f.spot = Math.max(0, (f.spot || 0) - dt);
       if (f.hp <= 0) continue;
       const foe = CFG.foes[f.kind], pools = aloft(f) ? [] : poolsAt(g, f); let slow = f.foam > 0 ? CFG.toss.foam : 1; f.foam = Math.max(0, (f.foam || 0) - dt); f.wet = pools.length > 0;
-      if (pools.length && g.tricks.acid) f.hp -= trick(g, 'acid') * dt;
+      if (pools.length && g.tricks.acid && !(f.armor > 0)) f.hp -= trick(g, 'acid') * dt;
+      if (f.broken) { f.broken = false; f.dizzy = 3; emit(g, 'shatter', { r: f.row, x: f.x }); }
       for (const p of pools) { const q = CFG.jars[p.kind].pool; if (q.burn) scorch(f, q.burn * dt); if (q.slow && !foe.boss && !q.air === !foe.flies) slow = Math.min(slow, q.slow); }
-      f.slow = slow; f.glare = !foe.boss && !foe.shines && under(g, f.row, f.x); const pace = foe.speed * slow * (f.glare ? CFG.dark.glare : 1) * (g.odds.speed || 1) * (1 - trick(g, 'sill'));
+      f.slow = slow; f.glare = g.dim && !foe.boss && !foe.shines && under(g, f.row, f.x); const pace = foe.speed * slow * (f.glare ? CFG.dark.glare : 1) * (g.odds.speed || 1) * (1 - trick(g, 'sill'));
       if (foe.snow && pools.length) f.hp -= CFG.snow.pool * dt;
       if (g.heat > 0 && foe.icy) scorch(f, CFG.stove.burn * dt);
       if (foe.thief) { stepThief(g, f, dt); continue; }
       if (f.under) { tunnel(g, f, dt); continue; }
-      if (foe.chills && under(g, f.row, f.x) && Math.abs(f.row - g.lamp.r) < 0.6 && Math.abs(f.x - g.lamp.c - 0.5) < 0.7) douse(g);
+      if (foe.chills && g.lamp && under(g, f.row, f.x) && Math.abs(f.row - g.lamp.r) < 0.6 && Math.abs(f.x - g.lamp.c - 0.5) < 0.7) douse(g);
       const c = Math.floor(f.x), rows = foe.boss ? [f.row - 1, f.row, f.row + 1] : [f.row];
       const prey = rows.map(r => inside(r, c) && g.jars[idx(r, c)]).filter(Boolean);
       const wall = prey.some(j => j.ice <= 0 && spec(j).tall); // высокую капусту не перелететь
+      if (f.ride) { slide(g, f, c, prey[0], pools.length && slow < 1, dt); continue; }
+      if (f.load) bomb(g, f, c, prey[0]);
+      if (f.leap > 0) { f.leap = Math.max(0, f.leap - dt); f.x -= CFG.goat.leap / CFG.goat.time * dt; f.eating = false; if (f.x <= CFG.gate) leak(g, f); continue; }
+      if (foe.leaps && !f.leapt && prey[0] && prey[0].kind !== 'cab' && !(f.dizzy > 0)) { f.leapt = true; f.leap = CFG.goat.time; g.stats.leapt++; emit(g, 'leap', { r: f.row, x: f.x }); continue; }
       f.eating = prey.length > 0 && !foe.slips && (!foe.flies || wall);
       f.dizzy = Math.max(0, (f.dizzy || 0) - dt); f.climb = Math.max(0, (f.climb || 0) - dt); if (f.dizzy > 0) { f.eating = false; continue; }
       if (foe.charges && !f.rush && f.hp < f.max * CFG.rush.at && !f.eating) { f.rush = 1; emit(g, 'rush', { r: f.row, x: f.x }); }
@@ -750,7 +821,8 @@
       if (foe.boss) { // снежок: морозит до трёх банок в случайных местах
         f.cd -= dt;
         if (f.cd <= 0) {
-          f.cd = 9;
+          f.cd = foe.armor ? CFG.kara.every : 9; f.casts = (f.casts || 0) + 1;
+          if (foe.armor && f.casts % 2 === 0) { emit(g, 'spell', { r: f.row, x: f.x }); blow(g, 1.5); snowfall(g, 3); continue; } // Карачун стучит посохом: поднимается ветер и наметает сугробы
           const left = g.jars.map((j, i) => (j && j.ice <= 0 ? i : -1)).filter(i => i >= 0);
           for (let n = 0; n < 3 && left.length; n++) {
             const i = left.splice(Math.floor(rnd(g) * left.length), 1)[0], r = rowOf(i), q = colOf(i);
@@ -764,7 +836,7 @@
     for (const f of [...g.foes]) {
       if (f.hp > 0 || f.gone) continue;
       const foe = CFG.foes[f.kind], pts = Math.round(foe.pts * (f.wet ? streak(g) : 1) * (1 + trick(g, 'fame'))); g.stats.killed++; g.score += pts; if (foe.snow) g.stats.melted++;
-      const c = Math.floor(f.x); if (f.x >= CFG.dark.stove && under(g, f.row, f.x)) g.stats.lamplit++;
+      const c = Math.floor(f.x); if (f.x >= CFG.dark.stove && g.dim && under(g, f.row, f.x)) g.stats.lamplit++;
       if (!foe.slips && !foe.snow && inside(f.row, c) && rnd(g) < CFG.mold.chance) addMold(g, f.row, c); // от мышей и талого снега плесень не заводится
       emit(g, 'kill', { r: f.row, x: f.x, kind: f.kind, id: f.id });
       if (f.loot) giveBack(g, f); if (f.sack) { g.salt += f.sack; g.stats.nicked -= f.sack; emit(g, 'sack', { r: f.row, x: f.x, salt: f.sack }); }
@@ -793,8 +865,9 @@
   function step(g, dt = STEP) {
     if (g.status !== 'play' || g.offer) return;
     g.t += dt; g.salt += (CFG.drip * (g.odds.drip || 1) + trick(g, 'shaker') + home(g, 'drip')) * dt;
-    if (g.warn > 0) { g.warn -= dt; if (g.warn <= 0) { g.warn = 0; g.storm = CFG.storm.len; emit(g, 'storm', {}); } }
-    if (g.storm > 0) { g.storm = Math.max(0, g.storm - dt); if (g.lamp) { douse(g); g.lamp.out = Math.max(g.lamp.out, 1); } } // метель задувает фонарь
+    if (g.warn > 0) { g.warn -= dt; if (g.warn <= 0) { g.warn = 0; g.storm = CFG.storm.len; emit(g, 'storm', {}); if (outside(g)) snowfall(g, CFG.yard.drop); } }
+    if (g.storm > 0) { g.storm = Math.max(0, g.storm - dt); if (g.lamp && !outside(g)) { douse(g); g.lamp.out = Math.max(g.lamp.out, 1); } } // метель задувает фонарь
+    if (g.wind.warn > 0) { g.wind.warn -= dt; if (g.wind.warn <= 0) { g.wind.warn = 0; g.wind.t = CFG.wind.len; emit(g, 'wind', { way: g.wind.way }); } } else if (g.wind.t > 0) g.wind.t = Math.max(0, g.wind.t - dt);
     if (g.lamp) stepLamp(g, dt);
     if (g.heat > 0) g.heat = Math.max(0, g.heat - dt); if (g.hot > 0) g.hot = Math.max(0, g.hot - dt);
     for (const p of g.pools) p.t -= dt;
@@ -804,11 +877,12 @@
       const q = g.queue[g.next++];
       if (q.wave) emit(g, 'wave', { r: q.row });
       else if (q.mice) emit(g, 'mice', { r: q.row });
+      else if (q.wind) blow(g, CFG.wind.warn);
       else if (q.storm) { if (g.heat <= 0) { g.warn = CFG.storm.warn; emit(g, 'warn', {}); } }
       else if (q.kind === 'magpie') { spawn(g, 'magpie', 0, COLS, { high: 1 }); const f = g.foes[g.foes.length - 1]; mark(g, f); if (f.away) g.foes.pop(); else emit(g, 'thief', { r: f.row, c: colOf(f.at) }); }
-      else { spawn(g, q.kind, q.row, COLS + (q.kind === 'yeti' ? 1 : 0), q.kind === 'mole' ? { under: true, exit: CFG.dig.from + Math.floor(rnd(g) * (CFG.dig.to - CFG.dig.from + 1)) } : q.log && { log: true }); if (q.kind === 'mole') emit(g, 'mole', { r: q.row }); if (q.kind === 'yeti') { if (CFG.levels[g.level].dusk) g.lamp = lantern(); emit(g, 'boss', {}); } if (q.log) emit(g, 'carrier', { r: q.row }); }
+      else { spawn(g, q.kind, q.row, COLS + (CFG.foes[q.kind].boss ? 1 : 0), q.kind === 'mole' ? { under: true, exit: CFG.dig.from + Math.floor(rnd(g) * (CFG.dig.to - CFG.dig.from + 1)) } : q.log && { log: true }); if (q.kind === 'mole') emit(g, 'mole', { r: q.row }); if (CFG.foes[q.kind].boss) { if (CFG.levels[g.level].dusk) { g.lamp = lantern(); g.dim = true; } emit(g, 'boss', { kind: q.kind }); } if (q.log) emit(g, 'carrier', { r: q.row }); }
     }
-    stepJars(g, dt); stepShots(g, dt); stepToss(g, dt); if (g.cat) stepCat(g, dt); stepFoes(g, dt); stepHoles(g, dt); stepMold(g, dt);
+    stepJars(g, dt); stepShots(g, dt); stepToss(g, dt); if (g.cat) stepCat(g, dt); stepFoes(g, dt); stepHoles(g, dt); stepMold(g, dt); if (outside(g)) stepDrifts(g, dt);
     if (g.barrel <= 0) { g.barrel = 0; g.status = 'lost'; emit(g, 'end', {}); }
     else if (g.next >= g.queue.length && !g.foes.length && !g.holes.some(Boolean) && !CFG.levels[g.level].endless) { g.status = 'won'; emit(g, 'end', {}); }
   }
@@ -837,7 +911,7 @@
     return { ...q, sum: q.foes + q.kegs + q.task + q.nights };
   }
 
-  const api = { fuse, recipes, pool, daily, draw, take, trick, plan, full, ROWS, LEFT, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, melts, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx, rowOf, colOf };
+  const api = { outside, fuse, recipes, pool, daily, draw, take, trick, plan, full, ROWS, LEFT, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, melts, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx, rowOf, colOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Rassol = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

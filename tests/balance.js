@@ -70,7 +70,7 @@ function tryMelt(g, policy) {
   return !!best && !S.open(g, best.r, best.c);
 }
 
-const load = (g, r) => g.foes.filter(f => !CFG.foes[f.kind].snow && f.row === r || (f.kind === 'yeti' && Math.abs(f.row - r) <= 1)).reduce((s, f) => s + Math.min(f.hp, 600), 0);
+const load = (g, r) => g.foes.filter(f => !CFG.foes[f.kind].snow && f.row === r || (CFG.foes[f.kind].boss && Math.abs(f.row - r) <= 1)).reduce((s, f) => s + Math.min(f.hp, 600), 0);
 
 // Врага, который уже грызёт банку, отбросит хлопок крышкой
 const pressed = (g, r, c) => g.foes.some(f => Math.abs(f.row - r) <= 1 && Math.abs(f.x - c - 0.5) <= 1.3 && !CFG.foes[f.kind].flies && !CFG.foes[f.kind].slips);
@@ -94,7 +94,7 @@ function tryNeed(g) {
   const mix = CFG.levels[g.level].mix, total = k => g.jars.filter(j => j && j.kind === k).length;
   if ((mix.bee || mix.ghost) && has(g, 'dill') && g.t > 8 && total('dill') < 2) for (const row of [1, 3]) if (!g.jars.some((j, i) => j && j.kind === 'dill' && rowOf(i) === row)) list.push({ kind: 'dill', row, x: 9 });
   for (const n of list) {
-    const c = PLAN[n.kind].find(c => c < n.x + 0.5 && !g.jars[idx(n.row, c)] && !g.mold[idx(n.row, c)]); if (c === undefined) continue;
+    const c = PLAN[n.kind].find(c => c < n.x + 0.5 && !g.jars[idx(n.row, c)] && !g.mold[idx(n.row, c)] && !g.drifts[idx(n.row, c)]); if (c === undefined) continue;
     const why = S.place(g, n.kind, n.row, c); if (!why) return 'yes'; if (why === 'salt') return 'save';
   }
   return '';
@@ -111,13 +111,13 @@ function tryPlace(g, basic, only) {
   if (!only && !basic && !g.offer) for (const [k, most, cols] of [['mush', 4, [-1, 0]], ['kvas', 5, [0, 1, -1]], ['apple', 5, [3, 4, 2]]]) {
     if (!has(g, k) || g.jars.filter(j => j && j.kind === k).length >= most || (k !== 'mush' && g.t < 25)) continue;
     const rows = [...Array(ROWS).keys()].filter(r => k === 'mush' || !g.jars.some((j, i) => j && j.kind === k && rowOf(i) === r)).sort((a, b) => load(g, b) - load(g, a));
-    for (const c of cols) for (const r of rows) if (!g.jars[idx(r, c)] && !g.mold[idx(r, c)]) return !S.place(g, k, r, c);
+    for (const c of cols) for (const r of rows) if (!g.jars[idx(r, c)] && !g.mold[idx(r, c)] && !g.drifts[idx(r, c)]) return !S.place(g, k, r, c);
   }
   const need = r => load(g, r) - 60 * g.jars.reduce((s, j, i) => s + (j && j.kind === 'cuke' && rowOf(i) === r ? [1, 2, 4][j.lv - 1] : 0), 0);
   const rows = [...Array(ROWS).keys()].map(r => [need(r), r]).sort((a, b) => b[0] - a[0]);
   const total = k => g.jars.filter(j => j && j.kind === k).length;
   const put = (kind, r, cols) => {
-    const c = cols.find(c => !g.jars[idx(r, c)] && !g.mold[idx(r, c)]);
+    const c = cols.find(c => !g.jars[idx(r, c)] && !g.mold[idx(r, c)] && !g.drifts[idx(r, c)]);
     return c === undefined ? 0 : S.place(g, kind, r, c) ? -1 : 1;
   };
   for (const [, r] of rows) {
@@ -135,9 +135,15 @@ function tryPlace(g, basic, only) {
 }
 
 // Фонарь вешают туда, где под ним окажется больше всего врагов, по которым сейчас некому стрелять
-const homely = (g, f) => f.x < CFG.dark.stove || f.x >= CFG.dark.door;
+const homely = (g, f) => !g.dim || f.x < CFG.dark.stove || f.x >= CFG.dark.door;
 function tryLamp(g, policy) {
   if (!g.lamp || policy === 'stand' || policy === 'nolamp') return false;
+  // во дворе жаровню держат там, где она греет больше банок и топит нужные сугробы
+  if (!g.dim) {
+    const heat = (r, c) => { let v = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const R = r + a, C = c + b; if (R < 0 || R >= ROWS || C < LEFT || C >= COLS) continue; const j = g.jars[idx(R, C)]; if (j) v += (S.ripe(j) ? 0.6 : 1.2) * (g.warn > 0 || g.storm > 0 ? 3 : 1); if (g.drifts[idx(R, C)] && C < 5) v += 1.5; } return v; };
+    let best = null; for (let r = 0; r < ROWS; r++) for (let c = 0; c < 7; c++) { const v = heat(r, c); if (!best || v > best.v) best = { v, r, c }; }
+    return best.v > heat(g.lamp.tr, g.lamp.tc) * 1.3 + 1.2 && !S.carry(g, best.r, best.c);
+  }
   const value = (r, c) => g.foes.reduce((s, f) => s + (f.under || f.high > 0.15 || homely(g, f) || Math.abs(f.row - r) > 1 || Math.abs(f.x - c - 0.5) > 1.5 ? 0 : Math.min(f.hp, 400) * (1.4 - f.x / 12)), 0) - (g.foes.some(f => f.kind === 'ghost' && f.row === r && Math.abs(f.x - c - 0.5) < 1.6) ? 400 : 0);
   let best = null; for (let r = 0; r < ROWS; r++) for (let c = 3; c < 8; c++) { const v = value(r, c); if (!best || v > best.v) best = { v, r, c }; }
   if (g.lamp.out <= CFG.dark.relight && best.v < value(g.lamp.tr, g.lamp.tc) * 1.35 + 40) return false;
@@ -158,7 +164,7 @@ function tryCat(g, policy) {
     let v = 0;
     for (const f of g.foes.filter(f => f.row === r && f.high !== undefined ? !(f.high > 0.15) : f.row === r).sort((a, b) => a.x - b.x)) {
       if (f.kind === 'spiky') break; if (f.kind === 'ghost') continue;
-      v += f.kind === 'yeti' ? 60 : f.kind === 'mole' ? 260 : f.kind === 'magpie' ? (f.loot ? 300 : 120) : Math.min(f.hp, CFG.cat.hit) + (f.x < 2 ? 220 : 0);
+      v += CFG.foes[f.kind].boss ? 60 : f.kind === 'mole' ? 260 : f.kind === 'magpie' ? (f.loot ? 300 : 120) : Math.min(f.hp, CFG.cat.hit) + (f.x < 2 ? 220 : 0);
     }
     if (!best || v > best.v) best = { v, r };
   }
