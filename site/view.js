@@ -34,7 +34,7 @@ void main(){ vUv=uv; vColor=color; vFx=fx; vRim=rim; gl_Position=vec4(pos,0.,1.)
 // fx: x — страница атласа, y — размытие, z — вспышка; rim: контровой свет печки и луны по краю куклы
 const FRAG = `#version 300 es
 precision mediump float;
-in vec2 vUv; in vec4 vColor; in vec3 vFx; in vec2 vRim; out vec4 o;
+in highp vec2 vUv; in vec4 vColor; in vec3 vFx; in vec2 vRim; out vec4 o;
 uniform sampler2D puppets, props, shapes, set; uniform highp vec4 texel;
 float edge(vec2 shift){ return 1. - (vFx.x < .5 ? textureLod(puppets, vUv + shift * texel.xy, 2.2).a : textureLod(props, vUv + shift * texel.zw, 2.2).a); }
 void main(){
@@ -65,7 +65,7 @@ void main(){
 const FULL = `#version 300 es
 out vec2 uv; void main(){ uv=vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position=vec4(uv*2.-1.,0.,1.); }`;
 const GLOW = `#version 300 es
-precision mediump float; in vec2 uv; out vec4 o; uniform sampler2D src; uniform highp vec2 step1; uniform float cut;
+precision mediump float; in highp vec2 uv; out vec4 o; uniform sampler2D src; uniform highp vec2 step1; uniform float cut;
 void main(){ vec4 c = vec4(0.); float w[5] = float[5](.227, .1946, .1216, .054, .0162);
   for (int i = -4; i <= 4; i++) { vec4 q = texture(src, uv + step1 * float(i) * 1.5); c += max(q - cut, 0.) * w[abs(i)]; }
   o = c * (1. + cut * 1.1); }`;
@@ -82,7 +82,9 @@ void main(){
   c = mix(c, c * vec3(1.16, 1.02, .8), mood.z * .5);
   c = c * .975 + vec3(.010, .013, .024);
   vec2 q = (uv - .5) * vec2(1.02, .96); c *= mix(.4, 1., smoothstep(.84, .28, length(q)));
-  float n = fract(sin(dot(gl_FragCoord.xy + mood.x * 61., vec2(12.9898, 78.233))) * 43758.5453) - .5;
+  // зерно считаем в целых числах: синус от больших чисел видеокарты округляют, и шум складывается в диагональные полосы
+  uvec2 g = uvec2(gl_FragCoord.xy); uint h = g.x * 1597334677u ^ g.y * 3812015801u ^ uint(mood.x) * 2654435769u;
+  h = (h ^ (h >> 16)) * 2246822519u; h = (h ^ (h >> 13)) * 3266489917u; h ^= h >> 16; float n = float(h >> 8) / 16777215. - .5;
   o = vec4(c + n * .036 * (1. - l * .7), 1.);
 }`;
 
