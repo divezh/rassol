@@ -36,6 +36,11 @@
     tricks:   { text: 'Взято хитростей', n: 5, from: 'storm' },
   };
   const ORDER = { slots: 3, round: 5, grow: 0.3, most: 6, pay: 250, more: 50 }; // каждые round заказов начинается новый круг: цели и плата растут, но не дольше most кругов
+  // Альбом: сколько раз надо победить врага или поставить банку, чтобы бабушка вписала туда заметку. За каждую дают pay очков
+  const ALBUM = { foe: 20, jar: 15, pay: 100, own: { yeti: 1, kara: 1, magpie: 4, mole: 6, snowman: 8, ghost: 10, finch: 10, sled: 12, goat: 12 } };
+  const need = (k, CFG) => (CFG.jars[k] ? ALBUM.jar : ALBUM.own[k] || ALBUM.foe), count = (p, k, CFG) => (CFG.jars[k] ? p.made : p.beat)[k] || 0, noted = (p, k, CFG) => count(p, k, CFG) >= need(k, CFG);
+  // Враг знаком, если его уже били или пережили ночь, где он приходил
+  const met = (p, k, CFG) => !!p.beat[k] || CFG.levels.some(l => p.lids[l.id] && (l.mix[k] || l.foe === k));
   const NAME = 20, PREFIX = 'RASSOL1.';
   const SUMS = ['fights', 'wins', 'killed', 'salted', 'raised', 'opened', 'time'], TOPS = ['series', 'nights']; // первые складываются, во вторых хранится лучшее
 
@@ -87,10 +92,10 @@
   function collect(p, CFG, g) {
     const s = g?.stats, won = g?.status === 'won';
     const met = {
-      garden: won && s.placed > 0 && s.placed === s.cukes,
+      garden: won && s.placed > 0 && s.placed === g.made?.cuke,
       salt: Math.max(s?.peak || 0, g?.salt || 0) >= 2000,
       chain: p.sum.series >= 15,
-      cellar: CFG.levels.every(l => l.yard || l.endless || p.lids[l.id] === 7),
+      cellar: CFG.levels.every(l => l.yard || l.endless || (p.lids[l.id] & 7) === 7),
       cat: s?.catKills >= 10,
       last: won && g.barrel === 1 && g.jars.filter(Boolean).length === 1,
       sealed: won && !s.opened,
@@ -103,11 +108,12 @@
 
   // Из старого сохранения или чужого кода собирает исправный профиль, всё незнакомое отбрасывает
   function clean(raw, CFG) {
-    const q = obj(raw), p = { v: 3, era: int(q.era), name: tidy(q.name), face: 'cuke', points: int(q.points), lids: {}, best: {}, kit: [], deck: [], home: { n: 0 }, sum: {}, day: { on: '', best: 0, won: '', run: 0, most: 0 }, orders: { done: 0, next: 0, last: '', list: [] } };
+    const q = obj(raw), p = { v: 3, era: int(q.era), name: tidy(q.name), face: 'cuke', points: int(q.points), lids: {}, best: {}, kit: [], deck: [], home: { n: 0 }, beat: {}, made: {}, sum: {}, day: { on: '', best: 0, won: '', run: 0, most: 0 }, orders: { done: 0, next: 0, last: '', list: [] } };
     if (faces(p.points).includes(q.face)) p.face = q.face;
-    for (const l of CFG.levels) { const lids = int(obj(q.lids)[l.id]) & 7, best = int(obj(q.best)[l.id]); if (lids) p.lids[l.id] = lids; if (best) p.best[l.id] = best; }
+    for (const l of CFG.levels) { const lids = int(obj(q.lids)[l.id]) & 15, best = int(obj(q.best)[l.id]); if (lids) p.lids[l.id] = lids; if (best) p.best[l.id] = best; }
     if (Array.isArray(q.kit)) p.kit = [...new Set(q.kit)].filter(k => typeof k === 'string' && Object.hasOwn(CFG.shelf.things, k));
     if (Array.isArray(q.deck)) p.deck = [...new Set(q.deck)].filter(k => typeof k === 'string' && Object.hasOwn(CFG.jars, k));
+    for (const [to, from, all] of [[p.beat, obj(q.beat), CFG.foes], [p.made, obj(q.made), CFG.jars]]) for (const k of Object.keys(all)) { const n = int(from[k]); if (n) to[k] = n; }
     p.home.n = int(obj(q.home).n); for (const k of Object.keys(CFG.home)) { const n = Math.min(CFG.home[k].price.length, int(obj(q.home)[k])); if (n) p.home[k] = n; }
     for (const k of [...SUMS, ...TOPS]) p.sum[k] = int(obj(q.sum)[k]);
     p.sum.nights = Math.max(p.sum.nights, int(q.nights)); // раньше рекорд ночей лежал отдельно
@@ -127,17 +133,20 @@
     const orders = p.orders.list.map(o => ({ ...o, was: o.have, now: Math.min(o.n, got(o, g.stats)) })), ready = orders.filter(o => o.now >= o.n); q.orders = ready.reduce((s, o) => s + o.pay, 0); q.day = 0;
     const knew = known(p, S.CFG);
     if (day && won && p.day.won < day) { p.day.run = run(p, day) + 1; p.day.won = day; p.day.most = Math.max(p.day.most, p.day.run); q.day = D.prize + D.more * Math.min(D.most, p.day.run - 1); }
-    p.points += q.sum + q.orders + q.day;
+    const all = [...Object.keys(S.CFG.foes), ...Object.keys(S.CFG.jars)], open = all.filter(k => noted(p, k, S.CFG));
+    for (const [to, from] of [[p.beat, g.beat], [p.made, g.made]]) for (const k of Object.keys(from || {})) to[k] = (to[k] || 0) + from[k];
+    const notes = all.filter(k => !open.includes(k) && noted(p, k, S.CFG)); q.notes = notes.length * ALBUM.pay;
+    p.points += q.sum + q.orders + q.day + q.notes;
     for (const k of ['killed', 'salted', 'raised', 'opened']) p.sum[k] += g.stats[k];
     p.sum.fights++; p.sum.wins += +won; p.sum.time += Math.round(g.t);
     p.sum.series = Math.max(p.sum.series, g.stats.series); if (lv.endless) p.sum.nights = Math.max(p.sum.nights, g.night - 1);
     const top = q.sum > had && (won || !!lv.endless);
     if (day) { if (top) { p.day.on = day; p.day.best = q.sum; } } else {
       if (top) p.best[lv.id] = q.sum;
-      const lids = (p.lids[lv.id] || 0) | S.lids(g).reduce((m, on, i) => m | (on ? 1 << i : 0), 0); if (lids) p.lids[lv.id] = lids;
+      const lids = (p.lids[lv.id] || 0) | S.lids(g).reduce((m, on, i) => m | (on ? 1 << i : 0), won && g.mode === 'hard' ? 8 : 0); if (lids) p.lids[lv.id] = lids;
     }
     p.orders.list = orders.filter(o => o.now < o.n).map(({ k, n, now, pay }) => ({ k, n, have: now, pay })); if (ready.length) { p.orders.last = ready[ready.length - 1].k; p.orders.done += ready.length; } refill(p);
-    return { ...q, fresh: collect(p, S.CFG, g), all: q.sum + q.orders + q.day, list: orders, recipes: known(p, S.CFG).filter(k => !knew.includes(k)), had, top, was, now: rank(p.points) };
+    return { ...q, all: q.sum + q.orders + q.day + q.notes, list: orders, newNotes: notes, newStamps: collect(p, S.CFG, g), recipes: known(p, S.CFG).filter(k => !knew.includes(k)), had, top, was, now: rank(p.points) };
   }
 
   // Ремонт погреба. Очки для звания не убывают: свободные считаются как разница с потраченным. home.n растёт с каждой переделкой, по нему видно, чья копия новее
@@ -154,7 +163,7 @@
     const p = structuredClone(a), rise = (x, y) => { for (const k of Object.keys(y)) x[k] = Math.max(x[k] || 0, y[k]); };
     p.stamps = [...new Set([...a.stamps, ...b.stamps])];
     p.stamp = a.stamp || b.stamp;
-    p.points = Math.max(a.points, b.points); rise(p.best, b.best); rise(p.sum, b.sum);
+    p.points = Math.max(a.points, b.points); rise(p.best, b.best); rise(p.sum, b.sum); rise(p.beat, b.beat); rise(p.made, b.made);
     for (const k of Object.keys(b.lids)) p.lids[k] = (p.lids[k] || 0) | b.lids[k];
     if (b.name) p.name = b.name; if (b.points >= a.points) p.face = b.face; if (!p.kit.length) p.kit = [...b.kit]; if (!p.deck.length) p.deck = [...b.deck]; if (b.home.n > a.home.n) p.home = { ...b.home };
     const x = p.day, y = b.day, most = Math.max(x.most, y.most); if (y.won > x.won || (y.won === x.won && y.run > x.run)) { x.won = y.won; x.run = y.run; } if (y.on > x.on || (y.on === x.on && y.best > x.best)) { x.on = y.on; x.best = y.best; } x.most = most; if (b.orders.done > p.orders.done) p.orders = structuredClone(b.orders);
@@ -168,7 +177,7 @@
     try { const raw = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(code.slice(PREFIX.length)), c => c.charCodeAt(0)))); return raw && typeof raw === 'object' && !Array.isArray(raw) ? clean(raw, CFG) : null; } catch { return null; }
   }
 
-  const api = { stamps, paid, purse, price, build, unbuild, known, ORDERS, ORDER, got, run, RANKS, NAME, rank, faces, tidy, clean, add, merge, pack, unpack };
+  const api = { stamps, ALBUM, need, count, noted, met, paid, purse, price, build, unbuild, known, ORDERS, ORDER, got, run, RANKS, NAME, rank, faces, tidy, clean, add, merge, pack, unpack };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RassolProfile = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

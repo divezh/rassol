@@ -96,6 +96,12 @@
     // вызов дня: сцена, две помехи и две хитрости выпадают по дате и у всех одинаковы. need: сколько ночей надо пережить, чтобы он открылся.
     // Первая победа за день приносит prize очков и ещё more за каждый день подряд, но не больше most дней
     day: { need: 3, from: 4, prize: 500, more: 100, most: 6 },
+    // сложность боя: odds меняют врагов и соль, score множит очки. Вызов дня и долгая зима всегда обычные
+    modes: {
+      easy: { name: 'Оттепель', score: 0.75, odds: { hp: 0.8, speed: 0.92, pace: 0.9, drip: 1.25 } },
+      norm: { name: 'Мороз',    score: 1,    odds: {} },
+      hard: { name: 'Стужа',    score: 1.5,  odds: { hp: 1.25, speed: 1.06, pace: 1.12, drip: 0.92 } },
+    },
     twists: {
       swift:    { name: 'Резвая плесень', speed: 1.2 },
       tough:    { name: 'Толстая шкура', hp: 1.3 },
@@ -336,15 +342,15 @@
     emit(g, 'take', { k }); return '';
   }
 
-  function create({ seed = 1, level = 0, kit = [], day = '', deck = null, twist = [], tricks = {}, home: built = {} } = {}) {
-    const lv = CFG.levels[level]; kit = [...new Set(kit)].filter(k => CFG.shelf.things[k] && useful(level, k)).slice(0, CFG.shelf.slots);
+  function create({ seed = 1, level = 0, kit = [], day = '', deck = null, twist = [], tricks = {}, home: built = {}, mode = 'norm' } = {}) {
+    const lv = CFG.levels[level]; if (!CFG.modes[mode] || day || lv.endless) mode = 'norm'; kit = [...new Set(kit)].filter(k => CFG.shelf.things[k] && useful(level, k)).slice(0, CFG.shelf.slots);
     const g = {
-      v: VERSION, seed, level, kit, day, deck: deck ? [...new Set(deck)].filter(k => CFG.jars[k]).slice(0, Math.max(CFG.deck.slots, lv.jars.length)) : [...lv.jars], twist, odds: Object.assign({}, ...twist.map(k => CFG.twists[k])), tricks: { ...tricks }, home: Object.fromEntries(Object.keys(CFG.home).map(k => [k, Math.min(CFG.home[k].price.length, Math.max(0, built[k] | 0))]).filter(q => q[1])), offer: null, rng: seed | 0, t: 0, status: 'play', salt: lv.salt, barrel: CFG.barrel, kegs: Array(ROWS).fill(true),
+      v: VERSION, seed, level, mode, beat: {}, made: {}, kit, day, deck: deck ? [...new Set(deck)].filter(k => CFG.jars[k]).slice(0, Math.max(CFG.deck.slots, lv.jars.length)) : [...lv.jars], twist, odds: Object.assign({}, CFG.modes[mode].odds, ...twist.map(k => CFG.twists[k])), tricks: { ...tricks }, home: Object.fromEntries(Object.keys(CFG.home).map(k => [k, Math.min(CFG.home[k].price.length, Math.max(0, built[k] | 0))]).filter(q => q[1])), offer: null, rng: seed | 0, t: 0, status: 'play', salt: lv.salt, barrel: CFG.barrel, kegs: Array(ROWS).fill(true),
       jars: Array(ROWS * SPAN).fill(null), mold: Array(ROWS * SPAN).fill(null), holes: Array(ROWS * SPAN).fill(null), drifts: Array(ROWS * SPAN).fill(null), wind: { warn: 0, t: 0, way: 1 }, dim: !!lv.dark || twist.includes('dark'), lamp: lv.yard || lv.dark || twist.includes('dark') ? lantern() : null, night: 0, dawn: 0,
       foes: [], shots: [], lobs: [], rolls: [], pools: [], queue: [], next: 0, id: 1, storm: 0, warn: 0, logs: lv.logs || 0, heat: 0, events: [],
       score: 0, series: 0, hot: 0,
       cat: lv.cat && !twist.includes('catless') ? { on: false, nap: CFG.cat.first, r: 0, x: 0, met: [], n: 0 } : null, broom: 0,
-      stats: { cukes: 0, kings: 0, peak: 0, catKills: 0, placed: 0, opened: 0, raised: 0, crowned: 0, burst: 0, eaten: 0, killed: 0, earned: 0, cleaned: 0, salted: 0, pickled: 0, stoked: 0, frozen: 0, stolen: 0, returned: 0, chain: 0, lamplit: 0, blown: 0, plugged: 0, crawled: 0, runs: 0, paw: 0, caught: 0, series: 0, crushed: 0, melted: 0, nicked: 0, tricks: 0, thawed: 0, leapt: 0, bent: 0, spilled: 0 },
+      stats: { kings: 0, peak: 0, catKills: 0, placed: 0, opened: 0, raised: 0, crowned: 0, burst: 0, eaten: 0, killed: 0, earned: 0, cleaned: 0, salted: 0, pickled: 0, stoked: 0, frozen: 0, stolen: 0, returned: 0, chain: 0, lamplit: 0, blown: 0, plugged: 0, crawled: 0, runs: 0, paw: 0, caught: 0, series: 0, crushed: 0, melted: 0, nicked: 0, tricks: 0, thawed: 0, leapt: 0, bent: 0, spilled: 0 },
     };
     g.salt += home(g, 'salt'); g.hoop = home(g, 'hoop');
     if (has(g, 'sack')) g.salt += CFG.shelf.things.sack.salt;
@@ -472,7 +478,7 @@
     g.salt -= CFG.jars[kind].cost;
     fill(g, kind, r, c, g.tricks.ready && topOf(g) > 1 ? 2 : 1);
     g.stats.placed++;
-    if (kind === 'cuke') g.stats.cukes = (g.stats.cukes || 0) + 1;
+    (g.made ||= {})[kind] = (g.made[kind] || 0) + 1;
     emit(g, 'place', { r, c, kind });
     if (g.holes[idx(r, c)]) plug(g, r, c, 'jar');
     return '';
@@ -678,7 +684,7 @@
     g.shots = g.shots.filter(s => !s.dead && s.x < COLS + 0.5);
   }
 
-  const spawn = (g, kind, row, x, more) => { const hp = Math.round(CFG.foes[kind].hp * (g.night > CFG.tough.from ? CFG.tough.grow ** (g.night - CFG.tough.from) : 1) * (g.odds.hp || 1)); g.foes.push({ id: g.id++, kind, row, x, hp, max: hp, flash: 0, eating: false, tossed: 0, cd: 6, ...(CFG.foes[kind].armor && { armor: CFG.foes[kind].armor }), ...(CFG.foes[kind].sleds && { ride: true }), ...(CFG.foes[kind].bombs && { load: true }), ...more }); };
+  const spawn = (g, kind, row, x, more) => { const hp = Math.round(CFG.foes[kind].hp * (g.night > CFG.tough.from ? CFG.tough.grow ** (g.night - CFG.tough.from) : 1) * (g.odds.hp || 1)); g.foes.push({ id: g.id++, kind, row, x, hp, max: hp, flash: 0, eating: false, tossed: 0, cd: 6, ...(CFG.foes[kind].armor && { armor: CFG.foes[kind].armor * (g.odds.hp || 1) }), ...(CFG.foes[kind].sleds && { ride: true }), ...(CFG.foes[kind].bombs && { load: true }), ...more }); };
 
   // Сорока выбирает самую прокачанную банку: ей нужна корона. Без короны сойдёт шарф, без шарфа крышка
   function mark(g, f) {
@@ -844,7 +850,7 @@
     }
     for (const f of [...g.foes]) {
       if (f.hp > 0 || f.gone) continue;
-      const foe = CFG.foes[f.kind], pts = Math.round(foe.pts * (f.wet ? streak(g) : 1) * (1 + trick(g, 'fame'))); g.stats.killed++; g.score += pts; if (foe.snow) g.stats.melted++;
+      const foe = CFG.foes[f.kind], pts = Math.round(foe.pts * (f.wet ? streak(g) : 1) * (1 + trick(g, 'fame'))); g.stats.killed++; (g.beat ||= {})[f.kind] = (g.beat[f.kind] || 0) + 1; g.score += pts; if (foe.snow) g.stats.melted++;
       const c = Math.floor(f.x); if (f.x >= CFG.dark.stove && g.dim && under(g, f.row, f.x)) g.stats.lamplit++;
       if (!foe.slips && !foe.snow && inside(f.row, c) && rnd(g) < CFG.mold.chance) addMold(g, f.row, c); // от мышей и талого снега плесень не заводится
       emit(g, 'kill', { r: f.row, x: f.x, kind: f.kind, id: f.id });
@@ -918,10 +924,23 @@
   // Очки за бой по частям
   function points(g) {
     const P = CFG.points, won = g.status === 'won', q = { foes: g.score, kegs: won ? g.barrel * P.barrel : 0, task: won && doneTask(g) ? P.task : 0, nights: CFG.levels[g.level].endless ? (g.night - 1) * P.night : 0 };
-    return { ...q, sum: q.foes + q.kegs + q.task + q.nights };
+    const all = q.foes + q.kegs + q.task + q.nights, k = CFG.modes[g.mode || 'norm'].score;
+    return { ...q, k, sum: Math.round(all * k) };
   }
 
-  const api = { outside, fuse, recipes, pool, daily, draw, take, trick, plan, full, ROWS, LEFT, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, melts, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx, rowOf, colOf };
+  // Сохранения боя v13 из обеих веток. Не пересоздаём очередь, поле или генератор.
+  function restore(g) {
+    if (g.day || CFG.levels[g.level].endless || !Object.hasOwn(CFG.modes, g.mode)) g.mode = 'norm';
+    g.beat ||= {};
+    g.made ||= {};
+    if (g.stats.cukes) g.made.cuke = Math.max(g.made.cuke || 0, g.stats.cukes);
+    g.stats.peak = Math.max(g.stats.peak || 0, Math.floor(g.salt));
+    g.stats.kings ??= 0;
+    g.stats.catKills ??= 0;
+    return g;
+  }
+
+  const api = { restore, outside, fuse, recipes, pool, daily, draw, take, trick, plan, full, ROWS, LEFT, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, melts, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx, rowOf, colOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Rassol = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

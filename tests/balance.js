@@ -185,8 +185,10 @@ function turn(g, policy) {
 
 // HOME_LV=2 в окружении: весь ремонт погреба куплен до второй ступени
 const HOME = Object.fromEntries(Object.keys(CFG.home).map(k => [k, +(typeof process === 'object' && process.env.HOME_LV) || 0]));
+// MODE=easy|norm|hard в окружении: сложность боя
+const MODE = (typeof process === 'object' && process.env.MODE) || 'norm';
 function play(policy, level, seed, kit, day, deck) {
-  const g = S.create(day ? S.daily(day) : { seed, level, kit, deck, home: HOME }); level = g.level;
+  const g = S.create(day ? S.daily(day) : { seed, level, kit, deck, home: HOME, mode: MODE }); level = g.level;
   let budget = 0, acts = 0;
   while (g.status === 'play' && g.t < (CFG.levels[level].endless ? 3000 : 500)) {
     S.step(g); g.events.length = 0;

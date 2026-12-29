@@ -69,7 +69,7 @@ for(const [g,n] of [[A,4],[B,5]]){g.queue=[{t:9999,kind:'spore',row:0}];g.next=0
 const p=P.clean({v:3,points:3000},CFG);ok('ремонт куплен: очки ушли, звание осталось',P.build(p,'salt',CFG)&&P.purse(p,CFG)===2400&&p.points===3000&&P.build(p,'salt',CFG)&&P.purse(p,CFG)===200&&!P.build(p,'salt',CFG)&&p.home.salt===2);const q=structuredClone(p);P.unbuild(q);ok('ремонт разобран: всё вернулось, старая копия не мешает',P.purse(q,CFG)===3000&&!P.merge(p,q).home.salt&&!P.merge(q,p).home.salt);ok('ремонт едет в коде профиля',P.unpack(P.pack(p),CFG).home.salt===2);}
 {const A=P.clean({v:3,points:9000,lids:{first:7}},CFG),B=P.clean({v:3,era:1,points:10},CFG);ok('начал с нуля: старая копия не воскресает',P.merge(A,B).points===10&&P.merge(B,A).points===10&&!P.merge(A,B).lids.first&&P.unpack(P.pack(B),CFG).era===1);}const o=P.clean({v:3,points:100,lids:{first:5,cab:4},best:{first:800},sum:{fights:2,nights:7},name:'Другой'},CFG),m=P.merge(p,o);ok('слияние берёт лучшее из двух',m.points===7000&&m.lids.cab===7&&m.lids.first===5&&m.best.first===800&&m.best.cab===1400&&m.sum.nights===7&&m.sum.fights===3&&m.name==='Другой'&&m.face==='cab')}
 {const bad=P.clean({points:'1e99',name:'<img src=x onerror=1>\u202e\n'.repeat(5),face:'yeti',lids:{first:255,__proto__:1,nope:7},best:{cab:-5,first:'12.7'},kit:['sack','sack','<b>',7,'constructor'],sum:{killed:NaN,time:Infinity,x:9}},CFG);
-ok('кривой профиль чинится',bad.points===1e9&&bad.name.length<=P.NAME&&!/[\n\u202e]/.test(bad.name)&&bad.lids.first===7&&!('nope' in bad.lids)&&!('cab' in bad.best)&&bad.best.first===12&&bad.kit.join()==='sack'&&bad.sum.killed===0&&!('x' in bad.sum),JSON.stringify(bad).slice(0,160));
+ok('кривой профиль чинится',bad.points===1e9&&bad.name.length<=P.NAME&&!/[\n\u202e]/.test(bad.name)&&bad.lids.first===15&&!('nope' in bad.lids)&&!('cab' in bad.best)&&bad.best.first===12&&bad.kit.join()==='sack'&&bad.sum.killed===0&&!('x' in bad.sum),JSON.stringify(bad).slice(0,160));
 ok('чужой текст не код профиля',['','привет','RASSOL1.','RASSOL1.@@','RASSOL1.W10=','RASSOL1.bnVsbA=='].every(t=>P.unpack(t,CFG)===null));
 ok('закрытый портрет не поставить',P.clean({points:100,face:'yeti'},CFG).face==='cuke'&&P.clean({points:60000,face:'yeti'},CFG).face==='yeti');
 const all=P.RANKS.flatMap(r=>r.faces);ok('звания растут, портреты не повторяются',P.RANKS.every((r,i)=>!i||r.at>P.RANKS[i-1].at)&&new Set(all).size===all.length&&P.rank(0).i===0&&P.rank(1e9).part===1&&P.rank(700).i===1&&P.rank(699).left===1)}
@@ -169,9 +169,9 @@ let [g,f,e]=crash(g=>put(g,'cuke',2,3,1));ok('санки врезаются в �
   ok('старый профиль начинает с пустой книги печатей', !p.stamps.length && !p.stamp);
   S.place(g,'cuke',1,2);
   g.barrel=1; g.status='won';
-  const earned=P.add(p,g,S).fresh;
+  const earned=P.add(p,g,S).newStamps;
   ok('за один бой открываются сразу три печати',earned.length===3 && ['garden','last','sealed'].every(k=>earned.includes(k)));
-  ok('повтор не выдаёт те же награды',!P.add(p,g,S).fresh.length);
+  ok('повтор не выдаёт те же награды',!P.add(p,g,S).newStamps.length);
   p.stamp='garden';
   const q=P.unpack(P.pack(p),CFG);
   ok('код переноса сохраняет выбранную печать',q.stamp==='garden' && q.stamps.length===3);
@@ -184,11 +184,11 @@ let [g,f,e]=crash(g=>put(g,'cuke',2,3,1));ok('санки врезаются в �
 {
   const p=P.clean({},CFG),g=mk();
   S.place(g,'cuke',1,2);S.place(g,'cab',1,3);g.status='won';
-  ok('вторая разновидность банки мешает огуречному достижению',!P.add(p,g,S).fresh.includes('garden'));
+  ok('вторая разновидность банки мешает огуречному достижению',!P.add(p,g,S).newStamps.includes('garden'));
   const h=mk();h.salt=2000;run(h,.1);h.salt=1;
   for(let i=0;i<5;i++){put(h,'cuke',i,2,2);h.salt=700;S.raise(h,i,2)}
   h.status='lost';
-  const stamps=P.add(p,h,S).fresh;
+  const stamps=P.add(p,h,S).newStamps;
   ok('при поражении учтены пик соли и пять корон',stamps.includes('salt') && stamps.includes('king'));
 }
 {
@@ -196,7 +196,7 @@ let [g,f,e]=crash(g=>put(g,'cuke',2,3,1));ok('санки врезаются в �
   for(let i=0;i<10;i++)foe(g,'spore',1,4+i*.1).hp=1;
   foe(g,'spore',1,6).hp=999;
   S.cat(g,1);run(g,2);
-  ok('Котострофа считает только побеждённых за забег',g.stats.catKills===10 && g.stats.paw===11 && P.add(P.clean({},CFG),g,S).fresh.includes('cat'));
+  ok('Котострофа считает только побеждённых за забег',g.stats.catKills===10 && g.stats.paw===11 && P.add(P.clean({},CFG),g,S).newStamps.includes('cat'));
   g.cat.nap=0;S.cat(g,1);
   ok('новый забег начинается с нуля',g.cat.kills===0 && g.stats.catKills===10);
 }
@@ -205,5 +205,43 @@ let [g,f,e]=crash(g=>put(g,'cuke',2,3,1));ok('санки врезаются в �
   ok('в отчёте ряд прорыва, даже если ближайшая бочка в соседнем',g.lastLeak?.row===1 && g.lastLeak.kind==='spore');
 }
 
+{const m=(mode,x={})=>S.create({seed:3,level:0,mode,...x}),hp=q=>{S.spawn(q,'spore',2,6);return q.foes.at(-1).hp};ok('сложность меняет здоровье врагов',hp(m('easy'))<hp(m('norm'))&&hp(m('norm'))<hp(m('hard'))&&hp(m('norm'))===CFG.foes.spore.hp);
+ok('вызов дня и долгая зима всегда обычные',S.create({...S.daily('2026-12-29'),mode:'hard'}).mode==='norm'&&S.create({seed:1,level:CFG.levels.findIndex(l=>l.endless),mode:'hard'}).mode==='norm'&&m('чушь').mode==='norm');
+const h=m('hard');h.score=100;ok('в стужу очков в полтора раза больше',S.points(h).sum===150&&S.points(h).k===1.5);
+const k=S.create({seed:3,level:CFG.levels.findIndex(l=>l.id==='kara'),mode:'hard'});S.spawn(k,'kara',2,8);ok('в стужу и доспех крепче',k.foes[0].armor>CFG.foes.kara.armor)
+const p=P.clean({v:3},CFG),w=m('hard');w.status='won';w.beat={spore:19};w.made={cuke:15};let q=P.add(p,w,S);ok('победа в стужу отмечена и не добавляет крышек',(p.lids.first&8)===8&&S.lids(w).filter(Boolean).length===[1,2,4].filter(b=>p.lids.first&b).length);ok('альбом считает и вписывает заметку',p.beat.spore===19&&q.newNotes.join()==='cuke'&&q.notes===100,q.newNotes);
+const w2=m('norm');w2.beat={spore:3};q=P.add(p,w2,S);ok('заметка о враге даётся один раз',q.newNotes.join()==='spore'&&P.add(p,w2,S).newNotes.length===0);const c=P.unpack(P.pack(p),CFG);ok('альбом переживает код профиля',c.beat.spore===25&&c.made.cuke===15&&c.lids.first===p.lids.first)
+const o=m('norm');delete o.mode;delete o.beat;delete o.made;S.place(o,'cuke',2,2);S.spawn(o,'spore',2,3);o.foes[0].hp=1;run(o,8);ok('старый сохранённый бой доигрывается',o.beat?.spore>=1&&o.made.cuke===1&&S.points(o).k===1)}
+// Совместимость версий с альбомом и с книгой.
+{
+  const g = S.create({level:0,seed:721,mode:'hard'});
+  S.place(g,'cuke',1,2);
+  g.status='won';
+  const p=P.clean({made:{cuke:14}},CFG);
+  const q=P.add(p,g,S);
+  ok('за один бой выдаются и заметка, и печати',q.newNotes.join()==='cuke' && q.newStamps.includes('garden') && q.newStamps.includes('sealed'));
+  ok('за заметку ровно одна выплата',p.points===q.sum+q.orders+100 && P.add(p,g,S).notes===0);
+  p.stamp='garden';
+  const old=P.clean({stamps:['king'],beat:{goat:9},made:{cuke:10},lids:{first:7}},CFG);
+  const both=P.unpack(P.pack(P.merge(p,old)),CFG);
+  ok('снежинка, печати и счётчики переживают объединение',both.lids.first===15 && both.stamp==='garden' && both.stamps.includes('king') && both.made.cuke===16 && both.beat.goat===9);
+  const lids=Object.fromEntries(CFG.levels.filter(l=>!l.endless&&!l.yard).map(l=>[l.id,15]));
+  ok('снежинки не мешают собрать все крышки',P.clean({lids},CFG).stamps.includes('cellar'));
+}
+{
+  const g=mk(); S.place(g,'cuke',1,2); run(g,1);
+  delete g.mode; delete g.beat; delete g.made;
+  g.stats.cukes=1;
+  const saved=JSON.parse(JSON.stringify(g));
+  const q=S.restore(saved);
+  ok('в старом бою остаются ход волн и счёт огурцов',q.mode==='norm' && q.made.cuke===1 && q.rng===g.rng && q.t===g.t && q.next===g.next);
+  S.place(q,'cuke',2,2);S.restore(q);
+  ok('повторная загрузка не удваивает счётчик',q.made.cuke===2);
+  const h=S.create({mode:'hard',level:0,seed:27}); S.place(h,'cuke',1,2);
+  delete h.stats.peak; delete h.stats.kings; delete h.stats.catKills;
+  const resumed=S.restore(JSON.parse(JSON.stringify(h)));
+  resumed.status='won';
+  ok('в бою из альбома сохраняются Стужа и прогресс печати',resumed.mode==='hard' && P.add(P.clean({},CFG),resumed,S).newStamps.includes('garden'));
+}
 console.log(bad?`ИТОГ: ${bad} провалов`:'ИТОГ: все правила на месте');
 if(bad)process.exitCode=1; // чтобы упавшая проверка остановила выкладку
