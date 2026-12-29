@@ -1,106 +1,94 @@
-// Музыка погреба. Готовых записей нет: ноты лежат здесь, а гусли, гармошку, ложки и бубен считает сам браузер.
-// Темы меняются только на границе такта, а громкость боя решает, сколько инструментов играет.
+// Музыка погреба: тихий фон, который можно слушать часами. Записей нет, всё считает сам браузер.
+// Заученной мелодии тоже нет: тянутся мягкие аккорды, а поверх изредка звучат несколько нот, каждый раз новые.
+// Темы меняются только на границе такта, накал боя добавляет перебор и глухой пульс, но не громкость.
 
 const NOTE = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 export const midi = name => NOTE[name[0]] + (name.includes('#') ? 1 : name.includes('&') ? -1 : 0) + 12 * (+name.at(-1) + 1);
 const freq = n => 440 * 2 ** ((n - 69) / 12);
 
-// Аккорд: басовая нота и три голоса для гуслей и гармошки
+// Аккорд: басовая нота и голоса. Соседние аккорды отличаются на шаг-другой, поэтому переходов почти не слышно
 export const CHORDS = {
-  Dm: ['d2', 'd4', 'f4', 'a4'], Gm: ['g2', 'd4', 'g4', 'b&4'], A7: ['a2', 'c#4', 'g4', 'a4'], A: ['a2', 'c#4', 'e4', 'a4'], Bb: ['b&1', 'd4', 'f4', 'b&4'],
-  F: ['f2', 'c4', 'f4', 'a4'], C: ['c2', 'c4', 'e4', 'g4'], Eb: ['e&2', 'e&4', 'g4', 'b&4'], Cm: ['c2', 'c4', 'e&4', 'g4'],
+  F: ['f2', 'g3', 'a3', 'c4', 'e4'], Dm: ['d2', 'f3', 'a3', 'c4', 'e4'], Bb: ['b&1', 'f3', 'a3', 'c4', 'd4'], Gm: ['g2', 'f3', 'b&3', 'd4', 'a4'],
+  Am: ['a2', 'g3', 'c4', 'e4'], C: ['c2', 'g3', 'a3', 'd4', 'e4'], Dn: ['d2', 'f3', 'a3', 'e4'], Eb: ['e&2', 'g3', 'b&3', 'd4'], As: ['a2', 'g3', 'a3', 'd4', 'e4'],
 };
-// Такт мелодии: восьмые через пробел, точка означает паузу
+// rest: как часто вместо фразы тишина, soft: насколько приглушён звук аккордов
 export const THEMES = {
-  // Титры: неторопливый вальс с колокольчиками
-  menu: { bpm: 92, beats: 3, lead: 'bell', chords: 'Dm Gm C F Bb Gm A7 Dm F C Gm Dm Bb Gm A7 A7',
-    tune: 'a4 . d5 . f5 .|g5 . f5 . d5 .|e5 . g5 . c5 .|f5 . . . a4 .|b&4 . d5 . f5 .|g5 . b&5 . g5 .|a5 . g5 . e5 .|d5 . . . . .|c5 . f5 . a5 .|g5 . e5 . c5 .|b&4 . d5 . g5 .|f5 . . . d5 .|d5 . f5 . b&5 .|b&5 . g5 . d5 .|e5 . c#5 . a4 .|c#5 . e5 . a4 .' },
-  // Бой: крадущаяся полька
-  cellar: { bpm: 104, beats: 4, lead: 'pluck', chords: 'Dm Dm Gm A7 Dm Bb A7 Dm F C Gm Dm Bb Gm A7 A7',
-    tune: 'd5 . f5 e5 d5 . a4 .|d5 . f5 g5 a5 . . .|b&5 . a5 g5 d5 . g5 .|a5 . e5 . c#5 . a4 .|d5 . f5 e5 d5 . a4 .|f5 . b&5 a5 f5 . d5 .|g5 . f5 e5 c#5 . e5 .|d5 . a4 . d5 . . .|c5 . f5 . a5 . f5 .|g5 . e5 . c5 . e5 .|d5 . g5 . b&5 a5 g5 .|f5 . e5 f5 d5 . . .|d5 . f5 . b&5 . a5 .|g5 . b&5 a5 g5 . d5 .|e5 . g5 . c#5 . e5 .|a5 . g5 . e5 . c#5 .' },
-  // Свет погас: редкие ноты и чужой второй пониженный аккорд
-  dark: { bpm: 80, beats: 4, lead: 'bell', chords: 'Dm Dm Eb Dm Gm Eb A Dm',
-    tune: 'd5 . . . a4 . . .|. . f5 . e5 . d5 .|e&5 . . . b&4 . . .|. . a4 . d5 . . .|g5 . . f5 d5 . . .|. . e&5 . g5 . . .|e5 . . . c#5 . . .|d5 . . . . . . .' },
-  // Хозяин зимы: тяжёлый марш, гармошка внизу
-  boss: { bpm: 126, beats: 4, lead: 'reed', chords: 'Dm Dm Eb Dm Dm Gm A Dm Bb F Eb Dm Gm Dm A A',
-    tune: 'd4 . d4 . f4 . d4 .|d4 . a4 . f4 e4 d4 .|e&4 . e&4 . g4 . e&4 .|d4 . a3 . d4 . . .|d4 . d4 . f4 . a4 .|g4 . b&4 a4 g4 . d4 .|e4 . a4 . c#4 . e4 .|d4 . . . a3 . d4 .|d5 . b&4 . f4 . b&4 .|c5 . a4 . f4 . a4 .|b&4 . g4 . e&4 . g4 .|a4 . f4 . d4 . . .|g4 . b&4 . d5 . b&4 .|a4 . f4 . d4 . f4 .|e4 . c#4 . e4 . a4 .|c#5 . a4 . e4 . c#4 .' },
+  menu: { bpm: 56, rest: 0.3, soft: 1500, lead: 'felt', ways: ['F Am Bb C', 'Dm Bb F C', 'Bb F Gm Am', 'F Dm Gm C'] }, // титры: тепло и светло
+  cellar: { bpm: 64, rest: 0.45, soft: 1250, lead: 'thumb', ways: ['Dm Bb F C', 'Dm F Gm Am', 'Bb Gm Dm Am', 'Dm C Bb F', 'Gm Bb Dm C'] }, // бой: спокойный погреб
+  dark: { bpm: 52, rest: 0.6, soft: 700, lead: 'glass', ways: ['Dn Eb Dn Gm', 'Dn Gm Eb Dn', 'Gm Dn Eb As'] }, // погас свет: пусто и глухо
+  boss: { bpm: 72, rest: 0.7, soft: 950, lead: 'felt', ways: ['Dn Bb Gm As', 'Dn Eb Gm As', 'Gm Dn Bb As'] }, // хозяин зимы: низкий пульс
 };
-for (const t of Object.values(THEMES)) { t.bars = t.tune.split('|').map(b => b.trim().split(/\s+/)); t.chords = t.chords.split(' '); t.steps = t.beats * 2; }
-const STING = { won: [['d5', 0], ['f5', 1], ['a5', 2], ['d6', 3], ['a5', 4], ['d6', 5], ['f#5', 5], ['a5', 5]], lost: [['a4', 0], ['g4', 2], ['f4', 4], ['e4', 6], ['d4', 9], ['a3', 9]] };
+const BAR = 8, HOLD = 2, LADDER = ['c4', 'd4', 'f4', 'g4', 'a4', 'c5', 'd5', 'f5', 'g5', 'a5'].map(midi); // лад без острых ступеней: любая нота подходит к любому аккорду
+const any = list => list[Math.floor(Math.random() * list.length)];
 
 export function createMusic(ac, out) {
   const rate = ac.sampleRate, bus = ac.createGain(), tone = ac.createBiquadFilter(), room = ac.createConvolver(), wet = ac.createGain(), duck = ac.createGain();
-  bus.gain.value = 0; tone.type = 'lowpass'; tone.frequency.value = 5200; wet.gain.value = 0.3;
-  // Каменный погреб: короткое гулкое эхо
-  const echo = ac.createBuffer(2, rate * 1.5, rate);
-  for (let ch = 0; ch < 2; ch++) { const d = echo.getChannelData(ch); let low = 0; for (let i = 0; i < d.length; i++) { low += (Math.random() * 2 - 1 - low) * 0.35; d[i] = low * Math.exp(-4.2 * i / d.length); } }
+  bus.gain.value = 0; tone.type = 'lowpass'; tone.frequency.value = 5200; wet.gain.value = 0.55;
+  // Длинное мягкое эхо под каменным сводом
+  const echo = ac.createBuffer(2, rate * 3.2, rate);
+  for (let ch = 0; ch < 2; ch++) { const d = echo.getChannelData(ch); let low = 0; for (let i = 0; i < d.length; i++) { low += (Math.random() * 2 - 1 - low) * 0.22; d[i] = low * Math.min(1, i / (rate * 0.02)) * Math.exp(-5.5 * i / d.length); } }
   room.buffer = echo; bus.connect(tone); tone.connect(duck); tone.connect(room).connect(wet).connect(duck); duck.connect(out);
 
-  // Струна: щипок шума в петле с затуханием. Каждая нота считается один раз
-  const strings = new Map(), warm = new Set();
-  function string(n) {
-    if (strings.has(n)) return strings.get(n);
-    const period = Math.max(2, Math.round(rate / freq(n))), len = Math.round(rate * (n < 50 ? 1.6 : 1.3)), b = ac.createBuffer(1, len, rate), d = b.getChannelData(0), hold = n < 50 ? 0.994 : 0.9965;
-    let low = 0; for (let i = 0; i < period; i++) { low += (Math.random() * 2 - 1 - low) * 0.55; d[i] = low; }
-    let mean = 0; for (let i = 0; i < period; i++) mean += d[i] / period; for (let i = 0; i < period; i++) d[i] -= mean;
-    for (let i = period; i < len; i++) d[i] = hold * 0.5 * (d[i - period] + d[i - period + (i > period ? -1 : 0)]);
-    let top = 0; for (let i = 0; i < len; i++) top = Math.max(top, Math.abs(d[i])); for (let i = 0; i < len; i++) d[i] *= Math.min(1, (len - i) / (rate * 0.1)) / top;
-    // в петле целое число отсчётов, поэтому точный строй даёт скорость
-    const q = { b, speed: freq(n) / (rate / (period + 0.5)) }; strings.set(n, q); return q;
-  }
-  const env = (t, vol, len, soft = 0.004) => { const v = ac.createGain(); v.gain.setValueAtTime(0.0001, t); v.gain.linearRampToValueAtTime(vol, t + soft); v.gain.exponentialRampToValueAtTime(0.0001, t + len); v.connect(bus); return v; };
-  function osc(type, f, t, len, to, slide) { const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + len); o.connect(to); o.start(t); o.stop(t + len + 0.02); return o; }
-  let hissing = null;
-  function hiss(t, len, vol, f, q = 1.2) {
-    if (!hissing) { hissing = ac.createBuffer(1, rate, rate); const d = hissing.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-    const s = ac.createBufferSource(), p = ac.createBiquadFilter(); s.buffer = hissing; p.type = 'bandpass'; p.frequency.value = f; p.Q.value = q; s.connect(p).connect(env(t, vol, len, 0.002)); s.start(t, Math.random() * 0.5, len + 0.02);
-  }
+  const env = (t, vol, len, soft, to) => { const v = ac.createGain(); v.gain.setValueAtTime(0.0001, t); v.gain.linearRampToValueAtTime(vol, t + soft); v.gain.exponentialRampToValueAtTime(0.0001, t + len); v.connect(to); return v; };
+  const osc = (type, f, t, len, to, cents = 0) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = cents; o.connect(to); o.start(t); o.stop(t + len + 0.02); };
+  const side = k => { const p = ac.createStereoPanner(); p.pan.value = k; p.connect(bus); return p; };
   const PLAY = {
-    pluck(n, t, vol) { const s = ac.createBufferSource(), q = string(n); s.buffer = q.b; s.playbackRate.value = q.speed; s.connect(env(t, vol, 1.25, 0.002)); s.start(t); },
-    bell(n, t, vol) { osc('sine', freq(n), t, 1.5, env(t, vol * 0.62, 1.5)); osc('sine', freq(n) * 2.76, t, 0.4, env(t, vol * 0.14, 0.4)); osc('sine', freq(n) * 2, t, 0.8, env(t, vol * 0.18, 0.8)); },
-    // гармошка: два язычка с лёгкой расстройкой
-    reed(n, t, vol, len = 0.34) { const v = ac.createGain(), p = ac.createBiquadFilter(); p.type = 'lowpass'; p.frequency.value = Math.min(2600, freq(n) * 5); v.gain.setValueAtTime(0.0001, t); v.gain.linearRampToValueAtTime(vol * 0.36, t + 0.03); v.gain.setValueAtTime(vol * 0.36, t + len * 0.7); v.gain.linearRampToValueAtTime(0.0001, t + len); p.connect(v).connect(bus); osc('sawtooth', freq(n) * 1.0025, t, len, p); osc('square', freq(n) * 0.9975, t, len, p); },
-    bass(n, t, vol) { PLAY.pluck(n, t, vol); osc('triangle', freq(n), t, 0.3, env(t, vol * 0.5, 0.3)); },
-    spoon(t, vol) { hiss(t, 0.035, vol, 2300, 5); osc('sine', 1250, t, 0.03, env(t, vol * 0.35, 0.03), 900); },
-    shaker(t, vol) { hiss(t, 0.05, vol, 6200, 0.8); },
-    drum(t, vol) { osc('sine', 105, t, 0.26, env(t, vol, 0.26, 0.003), 46); hiss(t, 0.07, vol * 0.3, 420, 0.8); },
+    // войлочное пианино, калимба и стекло: у каждого свой набор призвуков, все с мягким началом
+    felt(n, t, vol) { const f = freq(n), p = side((n - 69) / 40); osc('sine', f, t, 2.8, env(t, vol, 2.8, 0.012, p)); osc('sine', f * 2, t, 1.4, env(t, vol * 0.3, 1.4, 0.01, p), 3); osc('sine', f * 3, t, 0.6, env(t, vol * 0.1, 0.6, 0.008, p)); },
+    thumb(n, t, vol) { const f = freq(n), p = side((69 - n) / 36); osc('sine', f, t, 1.6, env(t, vol, 1.6, 0.006, p)); osc('triangle', f, t, 0.35, env(t, vol * 0.25, 0.35, 0.004, p), 4); osc('sine', f * 5.4, t, 0.07, env(t, vol * 0.05, 0.07, 0.003, p)); },
+    glass(n, t, vol) { const f = freq(n), p = side(Math.random() - 0.5); osc('sine', f, t, 4, env(t, vol * 0.8, 4, 0.09, p)); osc('sine', f * 2.01, t, 2.4, env(t, vol * 0.12, 2.4, 0.12, p)); },
+    bass(n, t, vol, len) { osc('sine', freq(n), t, len, env(t, vol, len, 0.12, bus)); osc('triangle', freq(n), t, len * 0.6, env(t, vol * 0.16, len * 0.6, 0.1, bus)); },
+    // два чуть расстроенных голоса на ноту, наплывают и уходят внахлёст со следующим аккордом
+    pad(notes, t, len, vol, cut) {
+      const p = ac.createBiquadFilter(), thin = ac.createBiquadFilter(), v = ac.createGain(), end = len + 3.2; thin.type = 'highpass'; thin.frequency.value = 230; p.type = 'lowpass'; p.Q.value = 0.4; p.frequency.setValueAtTime(cut * 0.6, t); p.frequency.linearRampToValueAtTime(cut, t + len * 0.5); p.frequency.linearRampToValueAtTime(cut * 0.55, t + end);
+      v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(vol, t + 2.6); v.gain.setValueAtTime(vol, t + Math.max(2.7, len - 0.4)); v.gain.linearRampToValueAtTime(0, t + end); p.connect(thin).connect(v).connect(bus);
+      for (const n of notes) { osc('triangle', freq(n), t, end, p, 5); osc('sawtooth', freq(n), t, end, p, -6); }
+    },
+    pulse(t, vol) { const o = ac.createOscillator(); o.frequency.setValueAtTime(74, t); o.frequency.exponentialRampToValueAtTime(43, t + 0.3); o.connect(env(t, vol, 0.42, 0.012, bus)); o.start(t); o.stop(t + 0.45); },
   };
 
   let theme = null, want = null, bar = 0, step = 0, at = 0, heat = 0, live = 0, shift = 0, still = 0;
-  // Одна восьмая: бас, аккомпанемент, мелодия и ударные, каждый включается со своего накала
+  let way = [], chord = [], phrase = [], rhythm = null, place = 4, picks = [], voice = 'felt';
+  // Фраза на один аккорд: ритм иногда повторяется, чтобы ноты держались вместе, а высоты всегда новые
+  function compose(T) {
+    phrase = []; const breath = bar % 32 >= 26; if (breath || Math.random() < T.rest) return;
+    if (!rhythm || Math.random() < 0.6) { rhythm = []; let s = any([0, 0, 2, 3, 4]); for (let i = any([2, 3, 3, 4, 5]); i && s < 14; i--) { rhythm.push(s); s += any([1, 2, 2, 3, 4]); } }
+    rhythm.forEach((s, i) => {
+      place += any([-2, -1, -1, 1, 1, 2]); if (place < 0) place = 1; if (place >= LADDER.length) place = LADDER.length - 2;
+      let n = LADDER[place]; if (i === rhythm.length - 1) { const home = LADDER.filter(q => chord.some(c => (c - q) % 12 === 0)); n = home.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a), home[0] ?? n); place = LADDER.indexOf(n); }
+      phrase[s] = n;
+    });
+  }
   function eighth(t) {
-    const T = THEMES[theme], i = bar % T.bars.length, ch = CHORDS[T.chords[i % T.chords.length]].map(n => midi(n) + shift), human = () => (Math.random() - 0.5) * 0.012, v = (n, w = 0.12) => n * (1 - w / 2 + Math.random() * w);
-    const waltz = T.beats === 3, big = theme === 'boss', dark = theme === 'dark', on = step % 2 === 0, half = T.steps / 2;
-    if (step === 0) PLAY.bass(ch[0] < 36 + shift ? ch[0] + 12 : ch[0], t, v(big ? 0.62 : 0.5)); else if (!waltz && step === half && !dark) PLAY.bass(ch[0] + 7 + (ch[0] < 41 + shift ? 0 : -12), t, v(big ? 0.5 : 0.36));
-    if (big && step % 4 === 2) PLAY.bass(ch[0] + 12, t, v(0.32));
-    if (waltz) { if (on && step) ch.slice(1).forEach((n, k) => PLAY.pluck(n, t + k * 0.014, v(0.13))); }
-    else if (dark) { if (step % 4 === 2) PLAY.pluck(ch[1 + (bar + step) % 3], t, v(0.14)); }
-    else if (!on || (live > 1 && !big)) PLAY.pluck(ch[1 + (step >> 1) % 3], t + human(), v(live > 0 ? 0.16 : 0.12));
-    // мелодия в спокойном бою вступает через круг: ждать нападения под неё одну и ту же надоест
-    const note = T.bars[i][step], round = Math.floor(bar / T.bars.length), sings = theme !== 'cellar' || live > 0 || round % 2 === 1 || i >= 8;
-    if (note !== '.' && sings) { const n = midi(note) + shift, lead = theme === 'cellar' && round % 3 === 2 ? 'bell' : T.lead; PLAY[lead](n, t + human() / 2, v(lead === 'pluck' ? 0.34 : lead === 'reed' ? 0.21 : 0.24)); if (theme === 'cellar' && live > 1) PLAY.reed(n - 12, t, v(0.16), 0.26); }
-    if (live > 1 && !waltz && !dark && !on) ch.slice(1).forEach(n => PLAY.reed(n, t, v(0.085), 0.13));
-    if (big && step % 4 === 0) ch.slice(1).forEach(n => PLAY.reed(n - 12, t, v(0.06), 0.4));
-    if (!waltz && !dark) { if (live > 0 || big) { if (step % 4 === 2) PLAY.spoon(t, v(0.3)); if (!on) PLAY.shaker(t + human() / 2, v(0.07)); } if (live > 1 && step % 4 === 3) { PLAY.spoon(t, v(0.16)); PLAY.spoon(t + 15 / T.bpm, v(0.2)); } if ((live > 1 || big) && step % 4 === 0) PLAY.drum(t, v(big ? 0.6 : 0.4)); }
-    if (dark && live > 0 && (step === 0 || step === 1)) PLAY.drum(t, v(step ? 0.2 : 0.32)); // в темноте стучит сердце
+    const T = THEMES[theme], turn = 30 / T.bpm, s = bar % HOLD * BAR + step, v = n => n * (0.82 + Math.random() * 0.3), late = () => Math.random() * 0.025;
+    if (s === 0) {
+      if (!way.length) way = any(T.ways).split(' '); chord = CHORDS[way.shift()].map(midi); const len = BAR * HOLD * turn;
+      PLAY.pad(chord.slice(1).map(n => n + shift), t, len, 0.04, T.soft * (live > 1 ? 0.8 : 1)); PLAY.bass(chord[0] + shift + (chord[0] < 36 ? 12 : 0), t, 0.09, len * 0.9); compose(T);
+      if (bar % 16 === 0) voice = bar ? any(['felt', 'thumb', 'glass']) : T.lead; picks = Array.from({ length: BAR }, (_, i) => (i % 2 ? Math.random() < 0.7 : Math.random() < 0.25) ? any(chord.slice(1)) : null);
+    }
+    if (phrase[s]) PLAY[voice](phrase[s] + shift, t + late(), v(0.17));
+    // враги близко: тихий перебор, толпа: ещё и глухой пульс
+    if (live > 0 && theme !== 'dark' && picks[step]) PLAY.thumb(picks[step] + shift, t + late(), v(live > 1 ? 0.08 : 0.06));
+    if (theme === 'boss' || live > 1) { if (step === 0 || step === 4) PLAY.pulse(t, v(theme === 'boss' ? 0.24 : 0.15)); if (theme === 'boss' && step === 7) PLAY.pulse(t, v(0.15)); }
+    else if (theme === 'dark' && live > 0 && step < 2) PLAY.pulse(t, v(step ? 0.1 : 0.17)); // в темноте стучит сердце
   }
   return {
     // имя темы или null, накал 0…2 и сдвиг тональности; всё это вступит со следующего такта
     play(name, level = 0, key = 0) { want = { name, key }; heat = level; if (name !== 'menu') still = 0; },
     volume(k, cut = 5200, soon = 0.35) { bus.gain.setTargetAtTime(k, ac.currentTime, soon); tone.frequency.setTargetAtTime(cut, ac.currentTime, soon); },
     // громкий удар в бою ненадолго приглушает музыку
-    dip(k = 0.35, len = 0.5) { const t = ac.currentTime; duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(k, t, 0.02); duck.gain.setTargetAtTime(1, t + len, 0.35); },
-    sting(won) { const t = ac.currentTime + 0.3; theme = null; want = { name: null, key: 0 }; still = t + 3.4; for (const [n, k] of STING[won ? 'won' : 'lost']) { PLAY.pluck(midi(n), t + k * 0.15, 0.42); PLAY[won ? 'bell' : 'reed'](midi(n), t + k * 0.15, 0.2, 0.5); } if (won) [0, 3, 5].forEach(k => PLAY.drum(t + k * 0.15, 0.45)); },
+    dip(k = 0.5, len = 0.5) { const t = ac.currentTime; duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(k, t, 0.03); duck.gain.setTargetAtTime(1, t + len, 0.5); },
+    // конец боя: несколько мягких нот вверх или вниз
+    sting(won) { const t = ac.currentTime + 0.3, notes = (won ? ['f4', 'a4', 'c5', 'e5', 'g5'] : ['a4', 'f4', 'e4', 'd4']).map(midi); theme = null; want = { name: null, key: 0 }; still = t + 3.4; PLAY.bass(midi(won ? 'f2' : 'd2'), t, 0.2, 3.4); notes.forEach((n, i) => PLAY.felt(n, t + i * (won ? 0.17 : 0.34), 0.2)); },
     // зовётся каждый кадр и дописывает ноты на полсекунды вперёд
     pump(ahead = 0.45, now = ac.currentTime) {
-      if (!theme && want?.name && now >= still) { theme = want.name; shift = want.key; live = heat; bar = step = 0; at = now + 0.08; }
+      const enter = () => { theme = want.name; shift = want.key; bar = step = 0; way = []; rhythm = null; };
+      if (!theme && want?.name && now >= still) { enter(); live = heat; at = now + 0.08; }
       if (theme && at < now - 0.2) at = now + 0.05; // вкладка спала: не догонять пропущенное
       while (theme && at < now + ahead) {
-        if (step === 0) { if (!want.name) { theme = null; break; } if (want.name !== theme || want.key !== shift) { theme = want.name; shift = want.key; bar = 0; } live = heat; }
-        eighth(at); at += 30 / THEMES[theme].bpm; if (++step >= THEMES[theme].steps) { step = 0; bar++; }
+        if (step === 0) { if (!want.name) { theme = null; break; } if (want.name !== theme || want.key !== shift) enter(); live = heat; }
+        eighth(at); at += 30 / THEMES[theme].bpm; if (++step >= BAR) { step = 0; bar++; }
       }
-      // струны досчитываются по одной за кадр, чтобы первая нота темы не дёргала картинку
-      const next = want?.name; if (next && !warm.has(next + want.key)) { const all = new Set([...THEMES[next].bars.flat().filter(n => n !== '.').map(midi), ...THEMES[next].chords.flatMap(c => CHORDS[c].slice(1).map(midi))]); const n = [...all].map(n => n + want.key).find(n => !strings.has(n)); if (n) string(n); else warm.add(next + want.key); }
     },
     get now() { return { theme, bar, step, live, shift }; },
   };

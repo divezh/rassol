@@ -92,6 +92,7 @@ void main(){
   c = mix(c, c * vec3(1.16, 1.02, .8), mood.z * .5);
   c = c * .975 + vec3(.010, .013, .024);
   vec2 q = (uv - .5) * vec2(1.02, .96); c *= mix(.4, 1., smoothstep(.84, .28, length(q)));
+  c = pow(max(c, 0.), vec3(exp2(-mood.w)));
   // зерно считаем в целых числах: синус от больших чисел видеокарты округляют, и шум складывается в диагональные полосы
   uvec2 g = uvec2(gl_FragCoord.xy); uint h = g.x * 1597334677u ^ g.y * 3812015801u ^ uint(mood.x) * 2654435769u;
   h = (h ^ (h >> 16)) * 2246822519u; h = (h ^ (h >> 13)) * 3266489917u; h ^= h >> 16; float n = float(h >> 8) / 16777215. - .5;
@@ -146,8 +147,8 @@ function shapesTexture() {
   return { canvas: c, map: { soft: [0, 0, 128, 128], band: [8, 128, 112, 64], tile: [132, 4, 120, 120], disc: [260, 4, 120, 120], shard: [392, 4, 112, 120], pill: [4, 204, 248, 56], solid: [310, 50, 20, 20], ray: [140, 268, 120, 240], badge: [8, 268, 120, 120] } };
 }
 
-export async function createView(canvas, onProgress) {
-  const art = await load(onProgress), shapes = shapesTexture(), calm = matchMedia('(prefers-reduced-motion: reduce)');
+export async function createView(canvas, onProgress, calm = matchMedia('(prefers-reduced-motion: reduce)')) {
+  const art = await load(onProgress), shapes = shapesTexture();
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('WebGL 2 недоступен');
 
@@ -219,7 +220,7 @@ export async function createView(canvas, onProgress) {
     pass(film.scene, film.a, 1, 0, 0.6); pass(film.a, film.b, 0, 1, 0); pass(film.b, film.c, 1, 0, 0); pass(film.c, film.d, 0, 1, 0); pass(film.d, film.c, 1.6, 0, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(film.grade);
     [film.scene, film.b, film.c].forEach((q, i) => { gl.activeTexture(gl.TEXTURE4 + i); gl.bindTexture(gl.TEXTURE_2D, q.tex); }); gl.uniform1i(film.at.scene, 4); gl.uniform1i(film.at.near1, 5); gl.uniform1i(film.at.far1, 6);
-    gl.uniform4f(film.at.mood, calm.matches ? 0 : beat % 97, gust, heat, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform4f(film.at.mood, calm.matches ? 0 : beat % 97, gust, heat, bright); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND); gl.bindVertexArray(film.mesh); gl.useProgram(prog);
   }
   canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => { film = null; setup(); });
@@ -254,7 +255,7 @@ export async function createView(canvas, onProgress) {
   const unit = kind => TALL[kind] / pose(kind, 'idle').body;  // точек декорации на точку атласа
 
   // ---------- камера ----------
-  let W = 1, H = 1, K = 1, ox = 0, oy = 0, tall = 1, big = 1, sharp = 2, lag = 0, t = 0, beat = 0, shake = 0, gust = 0, flare = 1, heat = 0, night = 0, moon = 1, candle = 1, inset = [0, 0, 0]; const jolt = [0, 0], lens = { x: 0, y: 0, z: 1 };
+  let W = 1, H = 1, K = 1, ox = 0, oy = 0, tall = 1, big = 1, sharp = 2, lag = 0, quality = 'auto', bright = 0, t = 0, beat = 0, shake = 0, gust = 0, flare = 1, heat = 0, night = 0, moon = 1, candle = 1, inset = [0, 0, 0]; const jolt = [0, 0], lens = { x: 0, y: 0, z: 1 };
   const sy = y => (y < SKIRT ? y : SKIRT + (y - SKIRT) * tall) * K + oy;
   // Точка пола: глубина d в рядах, c в клетках, z высота в клетках
   function spot(d, c, z = 0) { const k = near(d); return [(MID + (c - COLS / 2) * CELL * k) * K + ox, sy(HORIZON + (BOTTOM - HORIZON) * k) - z * CELL * k * K * big, k * K]; }
@@ -262,7 +263,7 @@ export async function createView(canvas, onProgress) {
   // и только на совсем низких экранах верх обрезается, чтобы куклы не стали мелкими
   function resize(bottom = 0, top = 0, side = 0) {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
-    const dpr = Math.min(devicePixelRatio || 1, sharp); W = w; H = h; inset = [bottom, top, side]; canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); targets();
+    const own = devicePixelRatio || 1, dpr = quality === 'low' ? Math.min(own, 1) * 0.75 : quality === 'high' ? Math.min(2, Math.max(own, 1.5)) : Math.min(own, sharp); W = w; H = h; inset = [bottom, top, side]; canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); targets();
     const left = -26, right = 1236, low = 912, free = h - bottom - top, fit = (w - side) / (right - left), high = clamp(low - free / Math.min(fit, 0.6), 0, 340);
     K = Math.min(fit, free / (low - high));
     tall = clamp((free / K - (SKIRT - high)) / (low - SKIRT), 1, 1.9); big = 1 + (tall - 1) * 0.32;
@@ -708,7 +709,7 @@ export async function createView(canvas, onProgress) {
     lens.z = 1 + (q.zoom - 1) * e; const shift = lens.z / (q.zoom - 1); lens.x = W / 2 + (q.x - W / 2) * shift; lens.y = H / 2 + (q.y - H / 2) * shift;
   }
   function frame(g, dt, hover, pick, chosen) {
-    t += dt; beat = Math.floor(t * TICK); lag += (dt - lag) * 0.02; if (lag > 0.034 && sharp > 1 && t > 4) { sharp = 1; resize(...inset); }
+    t += dt; beat = Math.floor(t * TICK); lag += (dt - lag) * 0.02; if (quality === 'auto' && lag > 0.034 && sharp > 1 && t > 4) { sharp = 1; resize(...inset); }
     heat += ((g.heat > 0 ? 1 : 0) - heat) * Math.min(1, dt * (g.heat > 0 ? 5 : 1.4)); if (heat < 0.004) heat = 0;
     flare = calm.matches ? 1 : 0.92 + Math.sin(t * 9.1) * 0.05 + Math.sin(t * 23.7) * 0.03 + (noise(Math.floor(t * 11)) - 0.5) * 0.1; flare *= 1 + heat * 0.7;
     if (shake > 0.2 && !calm.matches) { jolt[0] = rand(-shake, shake); jolt[1] = rand(-shake, shake); shake *= Math.exp(-dt * 9); } else shake = jolt[0] = jolt[1] = 0;
@@ -878,7 +879,9 @@ export async function createView(canvas, onProgress) {
   function reset() { dugAt.clear(); night = 0; hang.on = 1; hang.sway = hang.v = 0; born.clear(); shot.clear(); risen.clear(); walkers.clear(); dying.length = acts.length = bits.length = flashes.length = 0; hint.t = 0; gust = heat = 0; take.t = puss.t = puss.home = puss.cuff = 9; }
   const intro = () => cutTo(1165 * K + ox, sy(255), 1.9, 3, true); // начало сцены: зимняя ночь за дверью, потом весь погреб
   const skip = () => { take.t = take.len; };
-  const info = () => ({ quads: LIMIT, sharp, W, H, K, tall, big, bits: bits.length, walkers: walkers.size });
+  // Настройки игрока: яркость от -1 до 1 и чёткость: auto, high или low
+  function tune(o) { bright = o.bright * (o.bright > 0 ? 0.9 : 0.6); if (o.quality !== quality) { quality = o.quality; sharp = 2; lag = 0; resize(...inset); } }
+  const info = () => ({ quads: LIMIT, quality, bright, dots: canvas.width, sharp, W, H, K, tall, big, bits: bits.length, walkers: walkers.size });
   setup(); resize(); onProgress(1);
-  return { frame, react, cell, stove, lantern, cat, project, portrait, resize, reset, intro, skip, info };
+  return { frame, react, cell, stove, lantern, cat, project, portrait, resize, reset, intro, skip, tune, info };
 }

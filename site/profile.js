@@ -75,7 +75,7 @@
 
   // Из старого сохранения или чужого кода собирает исправный профиль, всё незнакомое отбрасывает
   function clean(raw, CFG) {
-    const q = obj(raw), p = { v: 3, name: tidy(q.name), face: 'cuke', points: int(q.points), lids: {}, best: {}, kit: [], deck: [], sum: {}, day: { on: '', best: 0, won: '', run: 0, most: 0 }, orders: { done: 0, next: 0, last: '', list: [] } };
+    const q = obj(raw), p = { v: 3, era: int(q.era), name: tidy(q.name), face: 'cuke', points: int(q.points), lids: {}, best: {}, kit: [], deck: [], sum: {}, day: { on: '', best: 0, won: '', run: 0, most: 0 }, orders: { done: 0, next: 0, last: '', list: [] } };
     if (faces(p.points).includes(q.face)) p.face = q.face;
     for (const l of CFG.levels) { const lids = int(obj(q.lids)[l.id]) & 7, best = int(obj(q.best)[l.id]); if (lids) p.lids[l.id] = lids; if (best) p.best[l.id] = best; }
     if (Array.isArray(q.kit)) p.kit = [...new Set(q.kit)].filter(k => typeof k === 'string' && Object.hasOwn(CFG.shelf.things, k));
@@ -109,7 +109,9 @@
   }
 
   // Сливает два профиля: из каждой пары берётся большее, поэтому ничего не теряется и один код можно загружать сколько угодно раз
+  // Игрок начал с нуля: у нового профиля эра больше, и прежние копии с других устройств его не воскрешают
   function merge(a, b) {
+    if (a.era !== b.era) return structuredClone(a.era > b.era ? a : b);
     const p = structuredClone(a), rise = (x, y) => { for (const k of Object.keys(y)) x[k] = Math.max(x[k] || 0, y[k]); };
     p.points = Math.max(a.points, b.points); rise(p.best, b.best); rise(p.sum, b.sum);
     for (const k of Object.keys(b.lids)) p.lids[k] = (p.lids[k] || 0) | b.lids[k];

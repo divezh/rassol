@@ -58,7 +58,7 @@ const MONTHS = ['января', 'февраля', 'марта', 'апреля', 
 const GOALS = ['Сними сцену', 'Сбереги все пять бочек']; // третья крышка за задание режиссёра, оно у каждой сцены своё
 const LEVEL = ['', 'первый уровень', 'второй уровень', 'третий уровень'];
 
-let view = null, pics = {}, g = S.create({ level: 0 }), mode = 'load', pick = 'cuke', jarPick = 'cuke', dragging = null, speed = 1, acc = 0, last = 0, hover = null, picked = null, slow = 1, cutTimer = 0, keys = false, hinted = {}, shown = {};
+let view = null, pics = {}, g = S.create({ level: 0 }), mode = 'load', pick = 'cuke', jarPick = 'cuke', dragging = null, acc = 0, last = 0, hover = null, picked = null, slow = 1, cutTimer = 0, keys = false, hinted = {}, shown = {};
 // Профиль: имя, портрет, очки и рекорды, а ещё крышки по имени сцены (1 снята, 2 бочки целы, 4 задание выполнено) и вещи из кладовой
 let saved = P.clean(null, CFG);
 try {
@@ -69,18 +69,27 @@ const build = document.documentElement.dataset.build; // номер сборки
 const keepHere = () => { try { localStorage.setItem('rassol-progress', JSON.stringify(saved)); } catch { /* без сохранений */ } };
 const store = () => { keepHere(); save.touch(); };
 // Вторая копия профиля вне браузера. Найденная копия сливается с нынешним профилем, и открытое меню перерисовывается
-const save = createSave({ read: () => saved, take(other) { saved = P.merge(saved, other); keepHere(); if (mode === 'menu') { if ($('name')) profile(); else if ($('sheet').querySelector('.film')) menu(); } },
+const save = createSave({ read: () => saved, take(other, hand) { if (hand) saved.era = other.era = Math.max(saved.era, other.era); saved = P.merge(saved, other); keepHere(); if (mode === 'menu') { if ($('name')) profile(); else if ($('sheet').querySelector('.film')) menu(); } },
   merge: P.merge, pack: P.pack, unpack: text => P.unpack(text, CFG), clean: raw => P.clean(raw, CFG), changed() { const e = $('keep'); if (e) e.innerHTML = keep(); } });
 const mask = i => saved.lids[CFG.levels[i].id] || 0, levelOf = id => CFG.levels.findIndex(l => l.id === id);
 // Кладовая: вещи открываются за собранные крышки, а в бой идут две последние выбранные из тех, что на этой сцене пригодятся
 const total = () => CFG.levels.reduce((n, l, i) => n + [1, 2, 4].filter(b => mask(i) & b).length, 0), opened = k => total() >= CFG.shelf.things[k].at;
-const num = n => n.toLocaleString('ru-RU'), esc = text => text.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`), calm = matchMedia('(prefers-reduced-motion: reduce)');
+const num = n => n.toLocaleString('ru-RU'), esc = text => text.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+// Настройки игрока. Пока он не решил сам, тряска и мерцание зависят от настроек системы
+const system = matchMedia('(prefers-reduced-motion: reduce)'), DEFAULTS = { bright: 0, quality: 'auto', motion: null, hints: true, leave: true, speed: 1 }, opts = { ...DEFAULTS };
+try {
+  const old = JSON.parse(localStorage.getItem('rassol-settings')) || {};
+  if (old.bright >= -1 && old.bright <= 1) opts.bright = +old.bright; if (['low', 'high'].includes(old.quality)) opts.quality = old.quality; if (old.speed === 2) opts.speed = 2;
+  for (const k of ['motion', 'hints', 'leave']) if (typeof old[k] === 'boolean') opts[k] = old[k];
+} catch { /* без сохранений */ }
+const calm = { get matches() { return opts.motion === null ? system.matches : !opts.motion; } };
+function apply() { view?.tune(opts); $('speed').setAttribute('aria-pressed', opts.speed === 2); try { localStorage.setItem('rassol-settings', JSON.stringify(opts)); } catch { /* без сохранений */ } }
 const kitFor = level => saved.kit.filter(k => opened(k) && S.useful(level, k)).slice(-CFG.shelf.slots);
 
 // ---------- звук ----------
 let ac = null, sfx = null, music = null, noiseBuf = null, lastShot = 0, lastPoof = 0;
 // Громкость своя у музыки и у звуков, помнится отдельно от профиля
-const loud = { music: 0.6, sfx: 1, mute: false };
+const VOLUME = { music: 0.6, sfx: 1 }, loud = { ...VOLUME, mute: false };
 try { const old = JSON.parse(localStorage.getItem('rassol-sound')); for (const k of ['music', 'sfx']) if (old?.[k] >= 0 && old[k] <= 1) loud[k] = old[k]; loud.mute = old?.mute === true; } catch { /* без сохранений */ }
 let mute = loud.mute;
 // Браузер даёт звук только после первого нажатия
@@ -90,9 +99,8 @@ function wake() {
     if (ac.state !== 'running') ac.resume();
   } catch { ac = music = null; }
 }
-function level() { if (sfx) sfx.gain.value = loud.sfx ** 1.6; loud.mute = mute; $('sound').setAttribute('aria-pressed', !mute); try { localStorage.setItem('rassol-sound', JSON.stringify(loud)); } catch { /* без сохранений */ } }
+function level() { if (sfx) sfx.gain.value = loud.sfx ** 1.6; loud.mute = mute; $('sound').setAttribute('aria-pressed', !mute); const e = $('sheet').querySelector('[data-opt=sound]'); if (e) e.checked = !mute; try { localStorage.setItem('rassol-sound', JSON.stringify(loud)); } catch { /* без сохранений */ } }
 const hush = () => { mute = !mute; level(); };
-const mixer = () => `<div class="mixer">${[['music', 'Музыка'], ['sfx', 'Звуки']].map(([k, name]) => `<label>${name}<input type="range" min="0" max="100" step="5" value="${Math.round(loud[k] * 100)}" data-loud="${k}"></label>`).join('')}</div>`;
 function tone(f0, f1, len, vol, type = 'sine', delay = 0) {
   if (!ac || mute) return;
   const t = ac.currentTime + delay, o = ac.createOscillator(), v = ac.createGain();
@@ -162,7 +170,7 @@ function ambience(now) {
   if (now > nextDrop) { nextDrop = now + 5 + Math.random() * 9; const f = 900 + Math.random() * 500; [1, 0.45, 0.2].forEach((v, i) => tone(f, f * 1.7, 0.06, 0.05 * v, 'sine', i * 0.19)); }
 }
 
-// Что играть: в меню вальс, в бою полька, без света почти тишина, при хозяине зимы марш. Чем теснее в погребе, тем больше инструментов
+// Что играть: в меню светлый фон, в бою спокойный, без света почти тишина, при хозяине зимы низкий пульс. Чем теснее в погребе, тем больше инструментов
 let pressed = 0, hotTill = 0;
 const KEYS = [0, -2, 3];
 function score(now) {
@@ -177,6 +185,8 @@ let toastTimer = 0;
 function toast(text, cls = '', ms = 3200) { const t = $('toast'); t.textContent = text; t.className = 'on ' + cls; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = cls; }, ms); }
 function fly(r, x, text, look = '') { const [px, py] = view.project(r, x), e = document.createElement('div'); e.className = 'fly ' + look; e.textContent = text; e.style.left = px + 'px'; e.style.top = py + 'px'; $('flies').append(e); setTimeout(() => e.remove(), 1100); }
 
+const tip = (text, ms) => { if (opts.hints) toast(text, '', ms); }; // совет: его можно выключить в настройках
+
 // Объявление ночи: номер и чем она плоха
 function dusk() {
   const n = g.night, dark = !!g.lamp, storm = n % 4 === 0, what = n % 5 === 0 ? 'хозяин зимы' : dark && storm ? 'темнота и метель' : dark ? 'погас свет' : storm ? 'метель' : '';
@@ -188,7 +198,7 @@ function react(e) {
   if (e.type === 'wave') { pressed = 2; hotTill = performance.now() / 1000 + 12; }
   if (e.type === 'open') fly(e.r, e.c + 0.5, '+' + e.salt);
   if (e.type === 'raise') { fly(e.r, e.c + 0.5, e.lv === 3 ? 'Корона!' : 'Закатана!'); hinted.raise = 1; }
-  const once = (key, text, ms) => { if (!hinted[key]) { hinted[key] = 1; toast(text, '', ms); return true; } };
+  const once = (key, text, ms) => { if (!hinted[key]) { hinted[key] = 1; tip(text, ms); return true; } };
   if (e.type === 'wave') toast('Идёт толпа, и вся по одному ряду!', 'big', 2800);
   if (e.type === 'mice') { toast('Мыши бегут за солью!', 'big', 2600); setTimeout(() => mode === 'play' && once('mice', 'Кружочки мышей не достают. Спусти в этот ряд кота или вскрой банку, когда побегут мимо.', 5500), 2700); }
   if (e.type === 'nicked' && e.salt) { fly(e.r, CFG.gate + 0.4, '−' + e.salt, 'loss'); once('nicked', 'Мыши тащат соль! Прибьёшь по дороге, и мешок вернётся.', 4500); }
@@ -219,7 +229,7 @@ function react(e) {
   if (e.type === 'paw' && e.how === 'ouch') once('ouch', 'Кот укололся и убежал греться. На ежа нужен хрен.', 4500);
   if (e.type === 'home' && e.n) fly(e.r, Math.min(8.2, e.x), `Сбил: ${e.n}`);
   if (e.type === 'broom') toast('Метла вымела весь ряд!', 'big', 2600);
-  if (e.type === 'burst' && !hinted.burst) { hinted.burst = 1; toast('Плесень испортила банку, и она лопнула. Закатай или вскрой такую, пока красная дуга не замкнулась.', '', 6000); }
+  if (e.type === 'burst' && !hinted.burst) { hinted.burst = 1; tip('Плесень испортила банку, и она лопнула. Закатай или вскрой такую, пока красная дуга не замкнулась.', 6000); }
   if (e.type === 'clang') once('horse', NEED.horse, 5000);
   if (e.type === 'rush') once('rush', 'Мерзляк разбежался! Удар держит капуста, а на рассоле он поскользнётся.', 4500);
   if (e.type === 'bump' && e.how !== 'smash') fly(e.r, e.x, e.how === 'cab' ? 'Бамс!' : 'Поскользнулся!');
@@ -234,7 +244,7 @@ const NEED = { dill: 'Летучих кружочки не достают. Сб�
 function advise() {
   const list = g.status === 'play' ? S.needs(g) : [], key = list.map(n => n.kind).join(); if (shown.needs === key) return; shown.needs = key;
   for (const k of g.deck) $('card-' + k)?.classList.toggle('want', list.some(n => n.kind === k));
-  const first = list.find(n => !hinted[n.kind]); if (first && mode === 'play') { hinted[first.kind] = 1; toast(NEED[first.kind], '', 5000); }
+  const first = list.find(n => !hinted[n.kind]); if (first && mode === 'play') { hinted[first.kind] = 1; tip(NEED[first.kind], 5000); }
 }
 // Заказ выполнен прямо в бою: радуемся сразу, а очки запишутся после боя
 let rung = new Set();
@@ -340,8 +350,8 @@ function show(html, look = 'slate') { dismiss(); uncut(); $('panel').hidden = fa
 function menu() {
   mode = 'menu'; tableau(); view.reset(); cards(); choose('cuke'); const next = CFG.levels.findIndex((l, i) => !mask(i) && !l.endless);
   show(`<h1><img src="assets/ui/logo.webp" alt="Рассол"></h1><p class="tagline">Погреб глубоко под землёй, наверху зима, и снегом выбило дверь. Расставляй банки, закатывай их до короны или вскрывай врагам прямо под нос.</p>
-    <div class="own">${badge()}${larder()}${jobs()}${today()}</div>${!saved.points && save.where === 'browser' ? '<p class="risk">Уже играл раньше? <button id="safe">Верни профиль</button></p>' : ''}${saved.points > 0 && ['browser', 'file-ask', 'file-off'].includes(save.where) ? `<p class="risk">${save.where === 'browser' ? 'Профиль лежит только в этом браузере.' : 'Профиль сейчас не пишется в файл.'} <button id="safe">Сберечь его</button></p>` : ''}<div class="go"><button class="main" data-level="${Math.max(next, 0)}">Играть</button></div>
-    <div class="film">${CFG.levels.map((l, i) => `<button data-level="${i}" class="${i === next ? 'next' : mask(i) ? 'won' : ''}"><i style="background-position:${PLACE[l.id].map(v => Math.max(0, Math.min(100, (v - 10) / 0.8))).join('% ')}%"><img src="${pics[ART[l.id]]}" alt=""></i><small>${l.endless ? '' : i + 1}</small><span>${l.name}${l.endless && saved.sum.nights ? `<em class="best">Ночей: ${saved.sum.nights}</em>` : ''}</span>${mask(i) ? caps(mask(i)) : ''}</button>`).join('')}</div>${mixer()}`, 'poster');
+    <div class="own">${badge()}${larder()}${jobs()}${today()}</div>${!saved.points && save.where === 'browser' ? '<p class="risk">Уже играл раньше? <button id="safe">Верни профиль</button></p>' : ''}${saved.points > 0 && ['browser', 'file-ask', 'file-off'].includes(save.where) ? `<p class="risk">${save.where === 'browser' ? 'Профиль лежит только в этом браузере.' : 'Профиль сейчас не пишется в файл.'} <button id="safe">Сберечь его</button></p>` : ''}<div class="go"><button class="main" data-level="${Math.max(next, 0)}">Играть</button><button id="settings" class="gear" aria-label="Настройки">${GEAR}<span>Настройки</span></button></div>
+    <div class="film">${CFG.levels.map((l, i) => `<button data-level="${i}" class="${i === next ? 'next' : mask(i) ? 'won' : ''}"><i style="background-position:${PLACE[l.id].map(v => Math.max(0, Math.min(100, (v - 10) / 0.8))).join('% ')}%"><img src="${pics[ART[l.id]]}" alt=""></i><small>${l.endless ? '' : i + 1}</small><span>${l.name}${l.endless && saved.sum.nights ? `<em class="best">Ночей: ${saved.sum.nights}</em>` : ''}</span>${mask(i) ? caps(mask(i)) : ''}</button>`).join('')}</div>`, 'poster');
 }
 // ---------- профиль ----------
 const FACE = { cat: 'Кот', crown: 'Огурец в короне' }, faceName = k => FACE[k] || (CFG.jars[k] || CFG.foes[k]).name;
@@ -362,7 +372,7 @@ function keep() {
 }
 async function toFile(act) { let ok = false; try { ok = await act(); } catch (e) { console.warn(e); ok = null; } if (ok === null) { SFX.no(); $('kept').textContent = 'Не вышло: это не файл профиля или его нельзя открыть.'; } else if (ok && $('kept')) $('kept').textContent = 'Готово.'; }
 function fileup() { const i = document.createElement('input'); i.type = 'file'; i.accept = '.txt,text/plain'; i.onchange = () => i.files[0] && toFile(async () => await save.upload(i.files[0]) || null); i.click(); }
-function safe() { profile(); $('keep').scrollIntoView({ block: 'center' }); }
+function safe() { back = null; profile(); $('keep').scrollIntoView({ block: 'center' }); }
 // Карточка игрока в меню
 function badge() {
   const r = P.rank(saved.points), name = esc(saved.name) || 'Профиль';
@@ -450,7 +460,7 @@ async function copy() {
 }
 function paste() {
   const other = P.unpack($('code').value, CFG); if (!other) { SFX.no(); $('moved').textContent = 'Это не код профиля. Он начинается с RASSOL1.'; return; }
-  saved = P.merge(saved, other); store(); profile(); $('about-face').textContent = 'Профиль загружен.'; $('panel').scrollTop = 0;
+  other.era = saved.era = Math.max(saved.era, other.era); saved = P.merge(saved, other); store(); profile(); $('about-face').textContent = 'Профиль загружен.'; $('panel').scrollTop = 0;
 }
 // Очки за дубль: из чего сложились, рекорд и насколько подвинули звание
 function scored(q) {
@@ -532,9 +542,9 @@ function start() {
   wake(); pressed = hotTill = 0;
   SFX.clap(); mode = 'play'; acc = 0; rung = new Set(); view.intro(); $('panel').hidden = true; $('pause').setAttribute('aria-pressed', false); cv.focus({ preventScroll: true });
   scene(2900);
-  if (g.level === 0 && !g.day) toast('Выбери клетку слева и поставь огурец. Враги придут справа.', '', 5000);
-  if (g.cat && !g.day && CFG.levels[g.level].id === 'cat') toast('Кот ещё спит на печи. Подкинь полено, и он выспится втрое быстрее.', '', 6000);
-  if (g.lamp && !hinted.carry) toast('Выбери карточку с фонарём, а потом клетку: он переедет туда.', '', 6000);
+  if (g.level === 0 && !g.day) tip('Выбери клетку слева и поставь огурец. Враги придут справа.', 5000);
+  if (g.cat && !g.day && CFG.levels[g.level].id === 'cat') tip('Кот ещё спит на печи. Подкинь полено, и он выспится втрое быстрее.', 6000);
+  if (g.lamp && !hinted.carry) tip('Выбери карточку с фонарём, а потом клетку: он переедет туда.', 6000);
 }
 function finish() {
   if (g.status === 'play' || mode !== 'play') return; mode = 'over';
@@ -560,22 +570,64 @@ function tally() {
     <div class="go"><button class="main" id="again">Ещё дубль</button><button id="tomenu">К сценам</button></div>`); roll(q);
 }
 function pause(on = mode === 'play') {
-  if ((mode !== 'play' && mode !== 'pause') || g.status !== 'play') return;
+  if ((mode !== 'play' && mode !== 'pause') || g.status !== 'play') return; back = null;
   mode = on ? 'pause' : 'play'; $('pause').setAttribute('aria-pressed', on); $('panel').hidden = !on;
-  if (on) show(`<div class="clap"></div><h2>Стоп, камера</h2><p>Куклы замерли, печка греет, банки дозреют потом.</p>${owned() ? `<ul class="owned">${owned()}</ul>` : ''}${mixer()}<div class="go"><button class="main" id="resume">Продолжить</button><button id="tomenu">К сценам</button></div>`);
+  if (on) show(`<div class="clap"></div><h2>Стоп, камера</h2><p>Куклы замерли, печка греет, банки дозреют потом.</p>${owned() ? `<ul class="owned">${owned()}</ul>` : ''}<div class="go"><button class="main" id="resume">Продолжить</button><button id="settings">Настройки</button><button id="tomenu">К сценам</button></div>`);
 }
+
+// ---------- настройки ----------
+const GEAR = '<svg viewBox="0 0 22 22" aria-hidden="true"><path fill-rule="evenodd" d="M9.2 4.3L9.4 1.4L12.6 1.4L12.8 4.3L14.4 5.0L16.6 3.1L18.9 5.4L17.0 7.6L17.7 9.2L20.6 9.4L20.6 12.6L17.7 12.8L17.0 14.4L18.9 16.6L16.6 18.9L14.4 17.0L12.8 17.7L12.6 20.6L9.4 20.6L9.2 17.7L7.6 17.0L5.4 18.9L3.1 16.6L5.0 14.4L4.3 12.8L1.4 12.6L1.4 9.4L4.3 9.2L5.0 7.6L3.1 5.4L5.4 3.1L7.6 5.0zM11 7.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/></svg>';
+let back = null; // откуда открыли настройки: menu, pause или play
+const flip = (k, name, text, on) => `<label class="opt"><span>${name}<small>${text}</small></span><input type="checkbox" role="switch" data-opt="${k}"${on ? ' checked' : ''}></label>`;
+const pickOne = (k, name, text, list) => `<div class="opt${list.length > 2 ? ' wide' : ''}" role="radiogroup" aria-label="${name}"><span>${name}<small>${text}</small></span><span class="seg">${list.map(([v, t]) => `<label><input type="radio" name="${k}" data-opt="${k}" value="${v}"${String(opts[k]) === String(v) ? ' checked' : ''}><b>${t}</b></label>`).join('')}</span></div>`;
+const slide = (attr, name, v, min, max) => `<label class="opt">${name}<input type="range" min="${min}" max="${max}" step="5" value="${Math.round(v * 100)}" ${attr}><output>${percent(v)}</output></label>`;
+const percent = v => `${Math.round(v * 100)}%`, bright = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v * 100));
+const HOTKEYS = [['1–9', 'выбрать рецепт'], ['Стрелки, Enter', 'клетка и банка на ней'], ['E', 'закатать банку'], ['Q', 'вскрыть банку'], ['F', 'полено в печь'], ['L', 'фонарь'], ['C', 'кот'], ['M', 'звук'], ['P, Esc', 'пауза']];
+function settings() {
+  if (mode === 'play') { pause(true); back = 'play'; } else if (mode === 'menu' || mode === 'pause') back = back === 'play' ? 'play' : mode; else return;
+  show(`<div class="clap"></div><h2>Настройки</h2><div class="opts">
+    <section><h3>Звук</h3>${flip('sound', 'Включён', 'Музыка и эффекты сразу', !mute)}${slide('data-loud="music"', 'Музыка', loud.music, 0, 100)}${slide('data-loud="sfx"', 'Эффекты', loud.sfx, 0, 100)}</section>
+    <section><h3>Картинка</h3>${slide('data-opt="bright"', 'Яркость', opts.bright, -100, 100).replace(/<output>.*?<\/output>/, `<output>${bright(opts.bright)}</output>`)}${pickOne('quality', 'Качество', 'Тормозит? Ставь «Экономное»', [['low', 'Экономное'], ['auto', 'Авто'], ['high', 'Высокое']])}${flip('motion', 'Тряска и мерцание', 'Удары, пламя, наезды камеры', !calm.matches)}${document.fullscreenEnabled ? flip('full', 'Весь экран', 'Выйти можно и по Esc', !!document.fullscreenElement) : ''}</section>
+    <section><h3>Игра</h3>${pickOne('speed', 'Скорость боя', 'Запомнится на все сцены', [[1, '×1'], [2, '×2']])}${flip('hints', 'Подсказки', 'Советы при первой встрече', opts.hints)}${flip('leave', 'Пауза при уходе', 'Когда переключаешь вкладку', opts.leave)}</section>
+    <section class="hot"><h3>Клавиши</h3><dl>${HOTKEYS.map(([k, t]) => `<div><dt>${k}</dt><dd>${t}</dd></div>`).join('')}</dl></section>
+    ${back === 'menu' ? `<section><h3>Профиль</h3><div class="pairbtn"><button id="safe">Где он хранится</button></div><div id="wipe">${wiper()}</div></section>` : ''}</div>
+    <div class="go"><button class="main" id="done">${back === 'play' ? 'В бой' : 'Готово'}</button><button id="reset">Сбросить</button></div>`);
+}
+function done() { const to = back; back = null; if (to === 'play') pause(false); else if (to === 'pause') pause(true); else menu(); }
+function reset() { Object.assign(opts, DEFAULTS); Object.assign(loud, VOLUME); mute = false; level(); apply(); const y = $('panel').scrollTop; settings(); $('panel').scrollTop = y; }
+function tuned(e) {
+  const k = e.dataset.opt; if (!k) return;
+  if (k === 'sound') { mute = !e.checked; return level(); }
+  if (k === 'full') { (e.checked ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => { e.checked = !!document.fullscreenElement; }); return; }
+  opts[k] = k === 'bright' ? e.value / 100 : k === 'speed' ? +e.value : k === 'quality' ? e.value : e.checked;
+  if (k === 'bright') e.nextElementSibling.textContent = bright(opts.bright); apply();
+}
+document.addEventListener('fullscreenchange', () => { const e = $('sheet').querySelector('[data-opt=full]'); if (e) e.checked = !!document.fullscreenElement; });
+// Начать с нуля: прежний профиль остаётся в браузере, его можно вернуть
+const former = () => { try { return P.unpack(localStorage.getItem('rassol-before') || '', CFG); } catch { return null; } };
+function wiper(sure) {
+  if (sure) return `<p>Сотрутся очки, крышки, вещи, рецепты и рекорды. Имя останется.</p><div class="pairbtn"><button id="wipeout" class="bad">Стереть</button><button id="nowipe">Не надо</button></div>`;
+  const old = former(); return `<div class="pairbtn"><button id="wipeask">Начать с нуля</button>${old ? `<button id="unwipe">Вернуть прежний</button>` : ''}</div>${old ? `<p>Прежний профиль: очков ${num(old.points)}.</p>` : ''}`;
+}
+const wiping = sure => { $('wipe').innerHTML = wiper(sure); $('wipe').scrollIntoView({ block: 'nearest' }); };
+function wipeout() {
+  try { localStorage.setItem('rassol-before', P.pack(saved)); } catch { /* без сохранений */ }
+  saved = P.clean({ v: 3, era: saved.era + 1, name: saved.name }, CFG); store(); save.flush(); wiping();
+}
+function unwipe() { const old = former(); if (!old) return; old.era = saved.era; saved = P.merge(saved, old); store(); save.flush(); try { localStorage.removeItem('rassol-before'); } catch { /* без сохранений */ } wiping(); }
 
 $('sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.jar) takeJar(b.dataset.jar); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), safe, fileup, filenew: () => toFile(save.create), fileopen: () => toFile(save.open), fileallow: () => toFile(save.allow), filedown: () => save.download(), tomenu: menu, next: () => brief(g.level + 1), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
+  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.jar) takeJar(b.dataset.jar); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ settings, done, reset, wipeask: () => wiping(true), nowipe: () => wiping(), wipeout, unwipe, start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), safe, fileup, filenew: () => toFile(save.create), fileopen: () => toFile(save.open), fileallow: () => toFile(save.allow), filedown: () => save.download(), tomenu: menu, next: () => brief(g.level + 1), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
 });
 for (const type of ['pointerover', 'focusin']) $('sheet').addEventListener(type, e => { const k = e.target.closest('button')?.dataset.thing; if (k && (type === 'focusin' || e.pointerType === 'mouse')) $('thing').innerHTML = thingText(g.kit, k); const j = e.target.closest('button')?.dataset.jar; if (j && (type === 'focusin' || e.pointerType === 'mouse')) $('jartext').innerHTML = rackText(j); });
 $('sheet').addEventListener('input', e => { if (e.target.id === 'name') { saved.name = P.tidy(e.target.value); store(); } });
 $('pause').onclick = () => pause();
-$('speed').onclick = e => { speed = speed === 1 ? 2 : 1; e.currentTarget.setAttribute('aria-pressed', speed === 2); };
+$('speed').onclick = () => { opts.speed = opts.speed === 1 ? 2 : 1; apply(); };
+$('gear').onclick = () => (back ? done() : settings());
 $('sound').onclick = hush; $('sound').setAttribute('aria-pressed', !mute);
 for (const type of ['pointerup', 'keydown']) document.addEventListener(type, wake, true);
-$('sheet').addEventListener('input', e => { const k = e.target.dataset.loud; if (k) { loud[k] = e.target.value / 100; mute = false; level(); } });
+$('sheet').addEventListener('input', e => { const k = e.target.dataset.loud; if (k) { loud[k] = e.target.value / 100; mute = false; level(); e.target.nextElementSibling.textContent = percent(loud[k]); } else tuned(e.target); });
 $('sheet').addEventListener('change', e => { if (e.target.dataset.loud === 'sfx') SFX.place(); });
 const at = e => { const b = cv.getBoundingClientRect(); return view?.cell(e.clientX - b.left, e.clientY - b.top, (r, c) => c >= LEFT && c < COLS && g?.jars[S.idx(r, c)]); };
 cv.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || dragging) { hover = at(e); keys = false; } });
@@ -590,8 +642,9 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointerup', e => { if (!dragging) return; const far = Math.hypot(e.clientX - dragging.x, e.clientY - dragging.y) > 24, p = at(e); dragging = null; if (far && p) hangLamp(p.r, p.c); });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
-  if (e.target.matches?.('input:not([type=range]),textarea')) { if (e.key === 'Enter' && e.target.id === 'name') e.target.blur(); return; } // печатают имя или код, а не играют
+  if (e.target.matches?.('input:not([type=range],[type=checkbox],[type=radio]),textarea')) { if (e.key === 'Enter' && e.target.id === 'name') e.target.blur(); return; } // печатают имя или код, а не играют
   if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey) return hush();
+  if (back) { if (e.key === 'Escape') { e.preventDefault(); done(); } return; } // открыты настройки
   if (mode === 'trick') { if (g.offer[+e.key - 1]) takeTrick(g.offer[+e.key - 1]); return; }
   const k = g.deck[+e.key - 1]; if (k && mode === 'play') return choose(k);
   if (e.key === 'Escape' && picked) { e.preventDefault(); dismiss(); return cv.focus({ preventScroll: true }); }
@@ -604,15 +657,15 @@ addEventListener('keydown', e => {
   if (d) { e.preventDefault(); keys = true; hover = hover ? { r: Math.min(ROWS - 1, Math.max(0, hover.r + d[0])), c: Math.min(COLS - 1, Math.max(LEFT, hover.c + d[1])) } : { r: 2, c: 1 }; }
   if (e.key === 'Enter' && hover) { e.preventDefault(); act(hover.r, hover.c); if (picked) $('raise').focus({ preventScroll: true }); }
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && opts.leave) pause(true); });
 
 function advance(dt) {
   dt *= slow;
-  acc += dt * speed; while (acc >= S.STEP) { acc -= S.STEP; S.step(g); }
+  acc += dt * opts.speed; while (acc >= S.STEP) { acc -= S.STEP; S.step(g); }
   for (const e of g.events.splice(0)) react(e);
   if (g.offer) return offer();
-  if (!hinted.mold && g.status === 'play' && g.mold.some(Boolean)) { hinted.mold = 1; toast('Плесень! Она заражает банки рядом. Вскрой по соседству зрелую: рассол всё смоет.', '', 6000); }
-  if (!hinted.ripe && g.level === 0 && g.jars.some(j => j && S.stage(j) === 'ripe')) { hinted.ripe = 1; toast('Кольцо пожелтело: банка созрела. Нажми на неё и выбери, закатать или вскрыть.', '', 7000); }
+  if (!hinted.mold && g.status === 'play' && g.mold.some(Boolean)) { hinted.mold = 1; tip('Плесень! Она заражает банки рядом. Вскрой по соседству зрелую: рассол всё смоет.', 6000); }
+  if (!hinted.ripe && g.level === 0 && g.jars.some(j => j && S.stage(j) === 'ripe')) { hinted.ripe = 1; tip('Кольцо пожелтело: банка созрела. Нажми на неё и выбери, закатать или вскрыть.', 7000); }
 }
 function frame(now) {
   requestAnimationFrame(frame); // первым делом: ошибка в одном кадре не должна останавливать игру
@@ -632,7 +685,7 @@ function tableau() {
 }
 
 async function boot(state) {
-  try { view = await createView(cv, k => { $('load').firstChild.style.width = k * 100 + '%'; }); }
+  try { view = await createView(cv, k => { $('load').firstChild.style.width = k * 100 + '%'; }, calm); apply(); }
   catch (e) { console.error(e); $('boot').textContent = 'Не удалось открыть погреб. Проверь, что в браузере включён WebGL 2, и обнови страницу.'; return; }
   for (const k of [...Object.keys(CFG.jars), ...Object.keys(CFG.foes)]) pics[k] = view.portrait(k, 192);
   pics.cuke2 = view.portrait('cuke', 192, 'idle', 2); pics.crown = view.portrait('cuke', 192, 'idle', 3); pics.mold = view.portrait('mold.0', 192); pics.ice = view.portrait('cuke', 192, 'ice'); pics.log = view.portrait('log', 192); pics.salt = 'assets/ui/salt.webp'; pics.lantern = pics.wick = view.portrait('lantern', 192); pics.sack = pics.salt; pics.sack2 = view.portrait('spore', 192); pics.keg = 'assets/ui/barrel.webp'; pics.logs = 'assets/ui/logs.webp';
