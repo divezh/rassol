@@ -10,15 +10,15 @@
 // Четвёртым аргументом можно дать вещи из кладовой через запятую: node tests/balance.js 24 13 smart,mono garlic,press
 'use strict';
 const S = require('../site/sim.js');
-const { ROWS, COLS, CFG, idx } = S;
+const { ROWS, LEFT, COLS, CFG, idx, rowOf, colOf } = S;
 const N = +process.argv[2] || 200, APM = 30;
 const has = (g, k) => CFG.levels[g.level].jars.includes(k);
-const each = (g, fn) => g.jars.forEach((j, i) => { if (j) fn(j, Math.floor(i / COLS), i % COLS); });
+const each = (g, fn) => g.jars.forEach((j, i) => { if (j) fn(j, rowOf(i), colOf(i)); });
 
 function threatened(g, r, c, many = 2) {
   let dirty = 0, foes = 0;
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-    if (r + a >= 0 && r + a < ROWS && c + b >= 0 && c + b < COLS && g.mold[idx(r + a, c + b)]) dirty++;
+    if (r + a >= 0 && r + a < ROWS && c + b >= LEFT && c + b < COLS && g.mold[idx(r + a, c + b)]) dirty++;
   }
   for (const f of g.foes) if (Math.abs(f.row - r) <= 1 && Math.abs(f.x - c - 0.5) <= 1.5) foes++;
   return dirty >= 3 || foes >= many;
@@ -87,12 +87,12 @@ function tryRaise(g, policy) {
 }
 
 // Против врага нужна своя банка: сначала она, потом всё остальное. Возвращает 'save', если соли пока не хватает
-const PLAN = { dill: [0, 3, 4], horse: [4, 3, 5], cab: [5, 6, 4] };
+const PLAN = { dill: [-1, 0, 3, 4], horse: [4, 3, 5], cab: [5, 6, 4] };
 function tryNeed(g) {
-  const list = S.needs(g).map(n => ({ ...n, row: n.kind === 'dill' ? (n.row < 2 ? 1 : n.row > 2 ? 3 : g.jars.some((j, i) => j && j.kind === 'dill' && i < 2 * COLS) ? 3 : 1) : n.row }));
+  const list = S.needs(g).map(n => ({ ...n, row: n.kind === 'dill' ? (n.row < 2 ? 1 : n.row > 2 ? 3 : g.jars.some((j, i) => j && j.kind === 'dill' && rowOf(i) < 2) ? 3 : 1) : n.row }));
   // про мух и ежей вступление предупредило заранее: первый укроп и первый хрен стоят до гостей
   const mix = CFG.levels[g.level].mix, total = k => g.jars.filter(j => j && j.kind === k).length;
-  if ((mix.bee || mix.ghost) && has(g, 'dill') && g.t > 8 && total('dill') < 2) for (const row of [1, 3]) if (!g.jars.some((j, i) => j && j.kind === 'dill' && Math.floor(i / COLS) === row)) list.push({ kind: 'dill', row, x: 9 });
+  if ((mix.bee || mix.ghost) && has(g, 'dill') && g.t > 8 && total('dill') < 2) for (const row of [1, 3]) if (!g.jars.some((j, i) => j && j.kind === 'dill' && rowOf(i) === row)) list.push({ kind: 'dill', row, x: 9 });
   for (const n of list) {
     const c = PLAN[n.kind].find(c => c < n.x + 0.5 && !g.jars[idx(n.row, c)] && !g.mold[idx(n.row, c)]); if (c === undefined) continue;
     const why = S.place(g, n.kind, n.row, c); if (!why) return 'yes'; if (why === 'salt') return 'save';
@@ -108,7 +108,7 @@ function trySave(g) {
 }
 
 function tryPlace(g, basic, only) {
-  const need = r => load(g, r) - 60 * g.jars.reduce((s, j, i) => s + (j && j.kind === 'cuke' && Math.floor(i / COLS) === r ? [1, 2, 4][j.lv - 1] : 0), 0);
+  const need = r => load(g, r) - 60 * g.jars.reduce((s, j, i) => s + (j && j.kind === 'cuke' && rowOf(i) === r ? [1, 2, 4][j.lv - 1] : 0), 0);
   const rows = [...Array(ROWS).keys()].map(r => [need(r), r]).sort((a, b) => b[0] - a[0]);
   const total = k => g.jars.filter(j => j && j.kind === k).length;
   const put = (kind, r, cols) => {
@@ -116,12 +116,12 @@ function tryPlace(g, basic, only) {
     return c === undefined ? 0 : S.place(g, kind, r, c) ? -1 : 1;
   };
   for (const [, r] of rows) {
-    const row = g.jars.slice(r * COLS, (r + 1) * COLS).filter(Boolean).map(j => j.kind), n = k => row.filter(x => x === k).length;
+    const row = g.jars.filter((j, i) => j && rowOf(i) === r).map(j => j.kind), n = k => row.filter(x => x === k).length;
     let kind = null, cols;
     if (n('cuke') < (basic ? 1 : 2)) [kind, cols] = ['cuke', [1, 2, 0, 3]];
     else if (basic) continue;
     else if (!only && has(g, 'honey') && r % 2 && !n('honey') && total('honey') < 2 && g.t > 30) [kind, cols] = ['honey', [4, 5]];
-    else if (n('cuke') < 4) [kind, cols] = ['cuke', [2, 1, 3, 0]];
+    else if (n('cuke') < 5) [kind, cols] = ['cuke', [2, 1, 3, 0, -1]];
     else continue;
     const done = put(kind, r, cols);
     if (done) return done > 0;
@@ -142,7 +142,7 @@ function tryLamp(g, policy) {
 function tryPlug(g, policy) {
   if (policy === 'stand' || policy === 'noplug') return false;
   const i = g.holes.findIndex(Boolean); if (i < 0) return false;
-  return !S.place(g, has(g, 'cab') ? 'cab' : 'cuke', Math.floor(i / COLS), i % COLS);
+  return !S.place(g, has(g, 'cab') ? 'cab' : 'cuke', rowOf(i), colOf(i));
 }
 
 // Кота спускают на ряд, где он собьёт побольше: толпу, крота, сороку с добычей или того, кто уже у бочек. Об ежа он уколется

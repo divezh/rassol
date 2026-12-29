@@ -1,7 +1,7 @@
 // Управление, экраны и звук. Правила боя живут в sim.js, картинка — в view.js.
 import { createView } from './view.js';
 
-const S = window.Rassol, P = window.RassolProfile, { ROWS, COLS, CFG } = S, $ = id => document.getElementById(id), cv = $('stage');
+const S = window.Rassol, P = window.RassolProfile, { ROWS, LEFT, COLS, CFG } = S, $ = id => document.getElementById(id), cv = $('stage');
 const ABOUT = { // что делает банка на каждом из трёх уровней и что даёт вскрытие
   cuke: { up: ['Стреляет кружочками по всему своему ряду.', 'Два кружочка за выстрел.', 'Четыре кружочка за выстрел, и они пробивают врага насквозь.'], open: 'Брызги ранят врагов рядом, а в луже они еле ползут.' },
   cab: { up: ['Живая стена: враги грызут её, а не стрелков. Держит удар мерзляка с разбега.', 'Вдвое крепче и сама заживает.', 'Ещё вдвое крепче, и летучим её не перелететь.'], open: 'Отбрасывает врагов назад и оставляет скользкую лужу.' },
@@ -32,7 +32,7 @@ const THINGS = { // что даёт вещь из кладовой
   cream: 'Кот высыпается вдвое быстрее.',
   ladle: 'Лужи рассола держатся вдвое дольше.',
   wick: 'Фонарь освещает не три клетки в ряду, а пять.',
-  boots: 'Метель морозит банки только с восьмого места.',
+  boots: 'Метель морозит банки только с девятого места.',
   press: 'Закатка на пятую часть дешевле.',
   broom: 'Первого, кто дойдёт до бочек, выметет вместе со всем его рядом. Один раз за сцену.',
 };
@@ -425,7 +425,7 @@ $('sheet').addEventListener('input', e => { if (e.target.id === 'name') { saved.
 $('pause').onclick = () => pause();
 $('speed').onclick = e => { speed = speed === 1 ? 2 : 1; e.currentTarget.setAttribute('aria-pressed', speed === 2); };
 $('sound').onclick = e => { mute = !mute; e.currentTarget.setAttribute('aria-pressed', !mute); };
-const at = e => { const b = cv.getBoundingClientRect(); return view?.cell(e.clientX - b.left, e.clientY - b.top); };
+const at = e => { const b = cv.getBoundingClientRect(); return view?.cell(e.clientX - b.left, e.clientY - b.top, (r, c) => c >= LEFT && c < COLS && g?.jars[S.idx(r, c)]); };
 cv.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || dragging) { hover = at(e); keys = false; } });
 cv.addEventListener('pointerleave', () => { if (!keys) hover = null; });
 cv.addEventListener('pointerdown', e => {
@@ -447,7 +447,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyP' || e.key === 'Escape' || (e.code === 'Space' && e.target === cv)) { e.preventDefault(); return pause(); }
   if (mode !== 'play' || e.target !== cv) return;
   const d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
-  if (d) { e.preventDefault(); keys = true; hover = hover ? { r: Math.min(ROWS - 1, Math.max(0, hover.r + d[0])), c: Math.min(COLS - 1, Math.max(0, hover.c + d[1])) } : { r: 2, c: 1 }; }
+  if (d) { e.preventDefault(); keys = true; hover = hover ? { r: Math.min(ROWS - 1, Math.max(0, hover.r + d[0])), c: Math.min(COLS - 1, Math.max(LEFT, hover.c + d[1])) } : { r: 2, c: 1 }; }
   if (e.key === 'Enter' && hover) { e.preventDefault(); act(hover.r, hover.c); if (picked) $('raise').focus({ preventScroll: true }); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });

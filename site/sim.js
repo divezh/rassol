@@ -3,10 +3,11 @@
 (function (root) {
   'use strict';
 
-  const ROWS = 5, COLS = 9, STEP = 1 / 30, VERSION = 8; // VERSION растёт, когда старое сохранение боя уже не подходит
+  // Столбцы поля идут от LEFT до COLS - 1. Столбец у самых бочек появился позже остальных и получил номер -1, чтобы волны, свет и метель остались на своих местах
+  const ROWS = 5, LEFT = -1, COLS = 9, SPAN = COLS - LEFT, STEP = 1 / 30, VERSION = 9; // VERSION растёт, когда старое сохранение боя уже не подходит
 
   const CFG = {
-    drip: 5, barrel: 5, gate: -1,                // бочки стоят через клетку от первого места: дойдя досюда, враг до них добрался. На этой полосе его ещё достанут рассол, кот и коронованный хрен
+    drip: 5, barrel: 5, gate: LEFT,              // бочки стоят за первым столбцом: пройдя его, враг до них добрался
     ripen: [16, 24, 30],                         // секунд до зрелости на каждом уровне банки
     // соль за вскрытие: доля всего, что вложено в банку, сразу после созревания и ещё через time секунд. Молодую вскрывать в убыток, прокачанную с прибылью
     refund: { from: [0.5, 0.8, 1], to: [0.9, 1.3, 1.6], time: 45, young: 0.4, up: 0.7 },
@@ -21,15 +22,15 @@
     crowd: 5,                                    // за сколько секунд до толпы становится виден её ряд
     zones: [1.15, 1, 0.8],                       // слева у печи тепло, справа у пролома холодно
     mold: { chance: 0.35, spread: 20 },
-    storm: { len: 10, warn: 3, from: 5, rush: 1.2 }, // метель морозит банки с шестого места
+    storm: { len: 10, warn: 3, from: 5, rush: 1.2 }, // метель морозит банки с седьмого места от бочек
     warm: 1.35,
     brine: { len: [5, 9, 13], salt: 0.08, most: 60 },   // лужа после вскрытия: сколько держится по уровням банки; павший в ней враг отдаёт солью долю своего здоровья
     stove: { len: 8, ripen: 3, burn: 18, most: 3, every: 30 }, // полено в печь: сколько секунд жара, во сколько раз быстрее зреют банки, урон ледяным врагам, запас поленьев, как часто враг несёт полено
     thief: { dive: 2.4, peck: 3.5, flee: 1.2 },          // сорока: пикирует, ковыряет крышку, улетает (клеток в секунду)
-    // темнота: видно в двух клетках у печи, у самой двери, под фонарём, рядом с горячим сбитнем и первые flash секунд вокруг вскрытой банки. Под фонарём враги щурятся и идут медленнее.
+    // темнота: видно в трёх клетках у печи, у самой двери, под фонарём, рядом с горячим сбитнем и первые flash секунд вокруг вскрытой банки. Под фонарём враги щурятся и идут медленнее.
     // Вплотную (touch) банка видит и так. Задутый фонарь сам загорается через out секунд
     dark: { stove: 2, door: 8, near: 1.5, touch: 1.3, glare: 0.5, flash: 2, out: 8, relight: 0.6, speed: 7, home: [2, 5] },
-    dig: { speed: 0.55, from: 3, to: 4, climb: 1.1, dizzy: 3, every: 5, left: 6 }, // крот: роет ход под банками и вылезает в четвёртой-пятой клетке; из норы раз в every секунд лезет плесневик, всего left
+    dig: { speed: 0.55, from: 3, to: 4, climb: 1.1, dizzy: 3, every: 5, left: 6 }, // крот: роет ход под банками и вылезает в пятой-шестой клетке от бочек; из норы раз в every секунд лезет плесневик, всего left
     // кот спит на печи, а проснувшись, один раз пробегает по выбранному ряду: run клеток в секунду, hit урон, push и dizzy тем, кого сбил, stare секунд йети не сводит с него глаз.
     // Отдыхает nap секунд, в начале сцены first. У жаркой печи высыпается втрое быстрее
     cat: { run: 6.5, hit: 60, push: 1.5, dizzy: 2, stare: 3, spot: 4, nap: 75, first: 30 },
@@ -143,9 +144,9 @@
   const wide = g => (has(g, 'wick') || { wide: CFG.dark.near }).wide;      // на сколько клеток влево и вправо светит фонарь
   const upCost = (g, kind, lv) => Math.round(CFG.jars[kind].up[lv - 1].cost * (has(g, 'press') ? CFG.shelf.things.press.price : 1)); // закатка с уровня lv на следующий
 
-  const idx = (r, c) => r * COLS + c;
-  const inside = (r, c) => r >= 0 && r < ROWS && c >= 0 && c < COLS;
-  const zoneOf = c => Math.floor(c / 3);
+  const idx = (r, c) => r * SPAN + c - LEFT, rowOf = i => Math.floor(i / SPAN), colOf = i => i % SPAN + LEFT;
+  const inside = (r, c) => r >= 0 && r < ROWS && c >= LEFT && c < COLS;
+  const zoneOf = c => Math.max(0, Math.floor(c / 3));
 
   // Кто может нести полено: пеший, не хозяин зимы и не тот, кому оно ни к чему
   const carries = kind => { const f = CFG.foes[kind]; return !!f && !(f.flies || f.boss || f.digs || f.snow || f.slips); };
@@ -203,7 +204,7 @@
     const lv = CFG.levels[level]; kit = [...new Set(kit)].filter(k => CFG.shelf.things[k] && useful(level, k)).slice(0, CFG.shelf.slots);
     const g = {
       v: VERSION, seed, level, kit, rng: seed | 0, t: 0, status: 'play', salt: lv.salt, barrel: CFG.barrel, kegs: Array(ROWS).fill(true),
-      jars: Array(ROWS * COLS).fill(null), mold: Array(ROWS * COLS).fill(null), holes: Array(ROWS * COLS).fill(null), lamp: lv.dark ? lantern() : null, night: 0, dawn: 0,
+      jars: Array(ROWS * SPAN).fill(null), mold: Array(ROWS * SPAN).fill(null), holes: Array(ROWS * SPAN).fill(null), lamp: lv.dark ? lantern() : null, night: 0, dawn: 0,
       foes: [], shots: [], pools: [], queue: [], next: 0, id: 1, storm: 0, warn: 0, logs: lv.logs || 0, heat: 0, events: [],
       score: 0, series: 0, hot: 0,
       cat: lv.cat ? { on: false, nap: CFG.cat.first, r: 0, x: 0, met: [], n: 0 } : null, broom: 0,
@@ -403,7 +404,7 @@
   const freeze = (g, jar, time) => { if (g.heat > 0) return false; if (jar.ice <= 0) g.stats.frozen++; jar.ice = Math.max(jar.ice, time); return true; };
 
   function stepJars(g, dt) {
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    for (let r = 0; r < ROWS; r++) for (let c = LEFT; c < COLS; c++) {
       const i = idx(r, c), jar = g.jars[i];
       if (!jar) continue;
       if (jar.hp <= 0) {
@@ -430,7 +431,7 @@
       if (!q.every) continue;
       jar.cd -= dt * (warm || 1);
       if (jar.cd > 0) continue;
-      const torch = q.shots && g.jars.some((j, n) => j && j.ice <= 0 && spec(j).torch && Math.floor(n / COLS) === r && n % COLS > c);
+      const torch = q.shots && g.jars.some((j, n) => j && j.ice <= 0 && spec(j).torch && rowOf(n) === r && colOf(n) > c);
       const blind = g.lamp && q.range > 3; // в темноте издали не прицелиться, а хрен бьёт на ощупь
       const aim = g.foes.filter(f => {
         const d = f.x - c, flies = CFG.foes[f.kind].flies;
@@ -472,7 +473,7 @@
     let best = -1, top = 0;
     g.jars.forEach((j, i) => { if (!j || g.foes.some(q => q !== f && q.at === i && !q.loot)) return; const v = j.lv * 10 + rnd(g) * 5; if (v > top) { top = v; best = i; } });
     if (best < 0) { f.away = true; return; }
-    f.at = best; f.prey = g.jars[best].id; f.row = Math.floor(best / COLS); f.x = best % COLS + 0.5; f.peck = 0;
+    f.at = best; f.prey = g.jars[best].id; f.row = rowOf(best); f.x = colOf(best) + 0.5; f.peck = 0;
   }
 
   function stepThief(g, f, dt) {
@@ -489,7 +490,7 @@
     if (f.peck < T.peck) return;
     f.loot = { i: f.at, id: jar.id, lv: jar.lv, kind: jar.kind }; f.away = true;
     if (jar.lv > 1) { jar.lv--; jar.hp = Math.min(jar.hp, spec(jar).hp); jar.age = CFG.ripen[jar.lv - 1]; } else jar.age = 0;
-    emit(g, 'theft', { r: f.row, c: f.at % COLS, lv: f.loot.lv, kind: jar.kind });
+    emit(g, 'theft', { r: f.row, c: colOf(f.at), lv: f.loot.lv, kind: jar.kind });
   }
 
   // Сбитая сорока роняет добычу: корона возвращается на свою банку, а если банки уже нет, то соль
@@ -497,7 +498,7 @@
     const q = f.loot, j = g.jars[q.i], home = j && j.id === q.id;
     if (q.lv > 1 && home && j.lv === q.lv - 1) { const was = spec(j).hp; j.lv++; j.hp += spec(j).hp - was; } else if (q.lv > 1) g.salt += Math.round(CFG.jars[q.kind].up[q.lv - 2].cost * CFG.refund.up);
     g.stats.returned++;
-    emit(g, 'returned', { r: Math.floor(q.i / COLS), c: q.i % COLS, x: f.x, tr: f.row, lv: q.lv });
+    emit(g, 'returned', { r: rowOf(q.i), c: colOf(q.i), x: f.x, tr: f.row, lv: q.lv });
   }
 
   // Метла выметает первого, кто дошёл до бочек, вместе со всем его рядом
@@ -541,13 +542,13 @@
     if (g.pools.some(p => within(p, f.row, f.x))) { f.under = false; f.dizzy = D.dizzy; f.wet = true; emit(g, 'flood', { r: f.row, x: f.x }); return; }
     let goal = f.exit; while (goal < COLS - 1 && (g.jars[idx(f.row, goal)] || g.holes[idx(f.row, goal)])) goal++; // занято, значит, вылезет правее
     if (f.x > goal + 0.5) return;
-    const i = idx(f.row, Math.min(COLS - 1, Math.max(0, c))); f.under = false; f.dizzy = D.climb; f.climb = D.climb;
+    const i = idx(f.row, Math.min(COLS - 1, Math.max(LEFT, c))); f.under = false; f.dizzy = D.climb; f.climb = D.climb;
     if (!g.jars[i] && !g.holes[i]) { g.mold[i] = null; g.holes[i] = { t: D.every, left: D.left }; }
     emit(g, 'dig', { r: f.row, x: f.x, c });
   }
   function stepHoles(g, dt) {
     g.holes.forEach((h, i) => {
-      if (!h || (h.t -= dt) > 0) return; const r = Math.floor(i / COLS), c = i % COLS;
+      if (!h || (h.t -= dt) > 0) return; const r = rowOf(i), c = colOf(i);
       spawn(g, 'spore', r, c + 0.5, { climb: CFG.dig.climb, dizzy: CFG.dig.climb }); g.stats.crawled++; h.t = CFG.dig.every; emit(g, 'crawl', { r, c });
       if (--h.left <= 0) g.holes[i] = null;
     });
@@ -594,7 +595,7 @@
           f.cd = 9;
           const left = g.jars.map((j, i) => (j && j.ice <= 0 ? i : -1)).filter(i => i >= 0);
           for (let n = 0; n < 3 && left.length; n++) {
-            const i = left.splice(Math.floor(rnd(g) * left.length), 1)[0], r = Math.floor(i / COLS), q = i % COLS;
+            const i = left.splice(Math.floor(rnd(g) * left.length), 1)[0], r = rowOf(i), q = colOf(i);
             if (!warmed(g, r, q)) freeze(g, g.jars[i], 6);
             emit(g, 'snowball', { r, c: q, x: f.x, tr: f.row });
           }
@@ -626,7 +627,7 @@
       if (m.age < CFG.mold.spread * (has(g, 'garlic') || { slow: 1 }).slow) continue;
       m.age = 0;
       const [a, b] = [[0, 1], [1, 0], [0, -1], [-1, 0]][Math.floor(rnd(g) * 4)];
-      const r = Math.floor(i / COLS) + a, c = i % COLS + b;
+      const r = rowOf(i) + a, c = colOf(i) + b;
       if (inside(r, c)) addMold(g, r, c);
     }
   }
@@ -646,7 +647,7 @@
       if (q.wave) emit(g, 'wave', { r: q.row });
       else if (q.mice) emit(g, 'mice', { r: q.row });
       else if (q.storm) { if (g.heat <= 0) { g.warn = CFG.storm.warn; emit(g, 'warn', {}); } }
-      else if (q.kind === 'magpie') { spawn(g, 'magpie', 0, COLS, { high: 1 }); const f = g.foes[g.foes.length - 1]; mark(g, f); if (f.away) g.foes.pop(); else emit(g, 'thief', { r: f.row, c: f.at % COLS }); }
+      else if (q.kind === 'magpie') { spawn(g, 'magpie', 0, COLS, { high: 1 }); const f = g.foes[g.foes.length - 1]; mark(g, f); if (f.away) g.foes.pop(); else emit(g, 'thief', { r: f.row, c: colOf(f.at) }); }
       else { spawn(g, q.kind, q.row, COLS + (q.kind === 'yeti' ? 1 : 0), q.kind === 'mole' ? { under: true, exit: CFG.dig.from + Math.floor(rnd(g) * (CFG.dig.to - CFG.dig.from + 1)) } : q.log && { log: true }); if (q.kind === 'mole') emit(g, 'mole', { r: q.row }); if (q.kind === 'yeti') { if (CFG.levels[g.level].dusk) g.lamp = lantern(); emit(g, 'boss', {}); } if (q.log) emit(g, 'carrier', { r: q.row }); }
     }
     stepJars(g, dt); stepShots(g, dt); if (g.cat) stepCat(g, dt); stepFoes(g, dt); stepHoles(g, dt); stepMold(g, dt);
@@ -660,7 +661,7 @@
     for (const f of [...g.foes].sort((a, b) => a.x - b.x)) {
       const kind = CFG.foes[f.kind].weak; if (!kind || f.hp <= 0 || f.rush === 2 || !have.includes(kind) || out.some(n => n.kind === kind && n.row === f.row)) continue;
       const ok = g.jars.some((j, i) => {
-        if (!j || j.kind !== kind) return false; const r = Math.floor(i / COLS), c = i % COLS, q = spec(j), d = Math.abs(r - f.row);
+        if (!j || j.kind !== kind) return false; const r = rowOf(i), c = colOf(i), q = spec(j), d = Math.abs(r - f.row);
         return kind === 'dill' ? d <= q.rows : (d === 0 || (q.sweep && d <= 1)) && c <= f.x;
       });
       if (!ok) out.push({ kind, row: f.row, x: f.x });
@@ -678,7 +679,7 @@
     return { ...q, sum: q.foes + q.kegs + q.task + q.nights };
   }
 
-  const api = { ROWS, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, melts, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx };
+  const api = { ROWS, LEFT, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, melts, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx, rowOf, colOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Rassol = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

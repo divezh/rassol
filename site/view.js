@@ -1,7 +1,7 @@
 // Картинка боя: куклы на съёмочной декорации. Правила живут в sim.js.
 // Декорация собрана в Blender и хранится ровно освещённой (set.webp), а свет печи, луны и свечей лежит отдельной картой (light.webp).
 // Поэтому каждый огонь живёт сам по себе: печь мерцает, луна прячется за тучу, фонарь ходит по погребу и отбрасывает тени.
-const S = window.Rassol, { ROWS, COLS, CFG } = S;
+const S = window.Rassol, { ROWS, LEFT, COLS, CFG, rowOf, colOf } = S;
 
 // ---------- пол ----------
 // Та же проекция, по которой построена декорация: сцена 1280×1024 и по 360 точек запаса слева и справа для широких экранов.
@@ -9,7 +9,7 @@ const SET_W = 1280, SET_H = 1024, WING = 360, FAR = 0.84, TOP = 420, BOTTOM = 90
 const A = 1 / FAR, B = (A - 1) / ROWS, HORIZON = (TOP - BOTTOM * FAR) / (1 - FAR);
 const near = d => 1 / (A - B * d);          // масштаб на глубине d: 0 у стены, 5 у края
 const FEET = 0.8;                           // где внутри своего ряда стоит кукла
-const KEG = -1.42;                          // бочки стоят в ряд за свободной полосой в одну клетку
+const KEG = LEFT - 0.42;                    // бочки стоят в ряд сразу за первым столбцом
 
 // Рост кукол на переднем плане, в точках декорации
 const TALL = {
@@ -21,6 +21,7 @@ const EYES = { spore: [1, 0.93, 0.5], puff: [1, 0.8, 0.6], frost: [0.6, 0.9, 1],
 const LIFT = { bee: 0.42, ghost: 0.16 };    // высота полёта, в клетках
 const LAST = { yeti: 1.2, snowman: 1.1 };   // сколько секунд враг падает, остальные полсекунды
 const HEARTH = [0, -1.44, 1];               // устье печи: глубина, клетка, высота
+const PILE = [[0.3, KEG - 0.88, 0], [0.42, KEG - 0.6, 0], [0.34, KEG - 0.74, 0.2]]; // где лежат поленья: за бочками, рядом с поленницей
 const PEAK = { stove: 9, moon: 4.5, candle: 3 }; // во сколько раз свет в самых ярких местах карты сильнее ровного
 const RINGS = { fresh: [0.42, 0.68, 1], ripe: [1, 0.76, 0.2], over: [1, 0.3, 0.1] };
 
@@ -314,7 +315,7 @@ export async function createView(canvas, onProgress) {
   const POOL = { cuke: [0.6, 1, 0.45], cab: [1, 0.9, 0.55], horse: [1, 1, 0.9], dill: [0.5, 1, 0.6], honey: [1, 0.7, 0.2], adj: [1, 0.35, 0.1] };
   function drawPool(p) {
     const f = frames['pool.' + p.kind], age = p.len - p.t, on = ease(clamp(age * 5, 0, 1)) * clamp(p.t / 1.4, 0, 1), d = p.r + 0.5, c = p.c + 0.5, hot = CFG.jars[p.kind].pool.burn;
-    for (let r = Math.max(0, p.r - p.n); r <= Math.min(ROWS - 1, p.r + p.n); r++) for (let q = Math.max(0, p.c - p.n); q <= Math.min(COLS - 1, p.c + p.n); q++) tile(r, q, POOL[p.kind], (hot ? 0.13 : 0.085) * on, 1);
+    for (let r = Math.max(0, p.r - p.n); r <= Math.min(ROWS - 1, p.r + p.n); r++) for (let q = Math.max(LEFT, p.c - p.n); q <= Math.min(COLS - 1, p.c + p.n); q++) tile(r, q, POOL[p.kind], (hot ? 0.13 : 0.085) * on, 1);
     const own = noise(p.id) * 6.28, cs = Math.cos(own), sn = Math.sin(own), n = (p.n + 0.5) * (0.55 + 0.45 * ease(clamp(age * 4, 0, 1))) * (1 + Math.sin(t * 1.7 + p.id) * 0.008), q = [];
     for (let i = 0; i < 5; i++) { // капли вокруг лужи
       const a = own + i * 1.257 + noise(p.id + i * 7) * 0.8, b = n * (0.98 + noise(p.id + i * 3) * 0.16), [x, y, k] = spot(d + Math.sin(a) * b, c + Math.cos(a) * b), w = (13 + noise(p.id + i * 5) * 17) * k * big, v = POOL[p.kind];
@@ -344,20 +345,20 @@ export async function createView(canvas, onProgress) {
   // Что банка достаёт, пока стоит, и что накроет вскрытие
   function reach(kind, r, c, lv = 1) {
     const out = [], n = kind === 'open' && lv === 3 ? 2 : 1, long = c + (lv > 1 ? 2 : 1);
-    for (let a = 0; a < ROWS; a++) for (let b = 0; b < COLS; b++) {
+    for (let a = 0; a < ROWS; a++) for (let b = LEFT; b < COLS; b++) {
       const close = Math.abs(a - r) <= n && Math.abs(b - c) <= n;
       if (kind === 'cuke' ? a === r && b >= c : kind === 'horse' ? (lv === 3 ? Math.abs(a - r) <= 1 && b >= c - 1 : a === r && b >= c) && b <= long : kind === 'dill' ? lv === 3 || (Math.abs(a - r) <= 1 && b >= c) : kind === 'cab' ? a === r && b === c : close) out.push([a, b]);
     }
     return out;
   }
   // Клетки, которые накроет фонарь
-  function halo(g, r, c) { const out = [], n = Math.floor(S.wide(g)); for (let a = Math.max(0, r - 1); a <= Math.min(ROWS - 1, r + 1); a++) for (let b = Math.max(0, c - n); b <= Math.min(COLS - 1, c + n); b++) out.push([a, b]); return out; }
+  function halo(g, r, c) { const out = [], n = Math.floor(S.wide(g)); for (let a = Math.max(0, r - 1); a <= Math.min(ROWS - 1, r + 1); a++) for (let b = Math.max(LEFT, c - n); b <= Math.min(COLS - 1, c + n); b++) out.push([a, b]); return out; }
   const hint = { t: 0, cells: [] };
   function zones(g, hover, pick, chosen) {
     let cells = null, col = [1, 0.78, 0.3];
     const spot0 = chosen || hover, j = spot0 && g.jars[S.idx(spot0.r, spot0.c)];
     if (pick === 'lamp' && !chosen) { if (hover) { cells = halo(g, hover.r, hover.c); col = [1, 0.7, 0.3]; } }
-    else if (pick === 'cat' && !chosen) { if (hover) { cells = Array.from({ length: COLS }, (_, c) => [hover.r, c]); col = [1, 0.6, 0.18]; } }
+    else if (pick === 'cat' && !chosen) { if (hover) { cells = Array.from({ length: COLS - LEFT }, (_, c) => [hover.r, c + LEFT]); col = [1, 0.6, 0.18]; } }
     else if (j) { const look = chosen?.look; cells = look === 'open' ? reach('open', spot0.r, spot0.c, j.lv) : reach(j.kind, spot0.r, spot0.c, Math.min(3, j.lv + (look === 'raise' ? 1 : 0))); if (look === 'open') col = [1, 0.42, 0.16]; if (!chosen) col = S.stage(j) === 'fresh' || j.ice > 0 ? [0.4, 0.66, 1] : col; }
     else if (hover && !chosen) { const bad = S.canPlace(g, pick, hover.r, hover.c); cells = bad ? [[hover.r, hover.c]] : reach(pick, hover.r, hover.c); if (bad) col = [1, 0.2, 0.12]; }
     else if (hint.t > 0) cells = hint.cells;
@@ -389,7 +390,7 @@ export async function createView(canvas, onProgress) {
   }
 
   function drawJar(g, j, i) {
-    const r = Math.floor(i / COLS), c = i % COLS, d = r + FEET, st = S.stage(j), q = S.progress(j), tb = beat / TICK, age = t - (born.get(j.id) ?? -9), fired = t - (shot.get(j.id) ?? -9), up = t - (risen.get(j.id) ?? -9);
+    const r = rowOf(i), c = colOf(i), d = r + FEET, st = S.stage(j), q = S.progress(j), tb = beat / TICK, age = t - (born.get(j.id) ?? -9), fired = t - (shot.get(j.id) ?? -9), up = t - (risen.get(j.id) ?? -9);
     const wild = st === 'over', hurt = j.hurt > 0, ice = j.ice > 0;
     let mood = 'idle', sx = 1, sk = 1, lean = 0, dx = 0, z = 0;
     if (ice || hurt || (wild && q > 0.35)) mood = 'scared'; else if (fired < 0.24) mood = 'shout'; else if ((beat + j.id * 17) % 46 < 2) mood = 'sleep';
@@ -585,7 +586,7 @@ export async function createView(canvas, onProgress) {
     });
   }
   // Метла ждёт у нижней бочки
-  function drawBroom() { later(ROWS + 0.02, () => { const f = frames.broom, [x, y, k] = spot(4.96, -0.88), s = 150 / f.h * k * big, [l, e] = light(4.9, -0.88); put(f, x, y, s, s, { rot: 0.16, left: l, right: e }); }); }
+  function drawBroom() { later(ROWS + 0.02, () => { const f = frames.broom, [x, y, k] = spot(4.96, KEG + 0.1), s = 150 / f.h * k * big, [l, e] = light(4.9, KEG); put(f, x, y, s, s, { rot: 0.16, left: l, right: e }); }); }
 
   // ---------- снег и искры ----------
   const flakes = Array.from({ length: 330 }, (_, i) => ({ x: noise(i) * 1.5 - 0.1, y: noise(i + 400), z: noise(i + 800), p: noise(i + 1200) * 6.28 }));
@@ -636,22 +637,22 @@ export async function createView(canvas, onProgress) {
     }
     fall[0] = fall[1] = 1;
     // клетки еле заметны, а на перекрёстках меловые метки, как на съёмочной площадке
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if ((r + c) % 2) tile(r, c, [0, 0, 0.02], 0.09); else tile(r, c, [1, 0.86, 0.66], 0.012, 1);
-    for (let r = 0; r <= ROWS; r++) for (let c = 0; c <= COLS; c++) {
+    for (let r = 0; r < ROWS; r++) for (let c = LEFT; c < COLS; c++) if ((r + c) % 2) tile(r, c, [0, 0, 0.02], 0.09); else tile(r, c, [1, 0.86, 0.66], 0.012, 1);
+    for (let r = 0; r <= ROWS; r++) for (let c = LEFT; c <= COLS; c++) {
       const [x, y, k] = spot(r, c), l = [0.9, 0.86, 0.8], a = 0.3 + noise(r * 11 + c) * 0.16; shape('band', x, y, 17 * k, 5 * k, l, a); shape('band', x, y, 11 * k * mix(1, tall, 0.5), 5 * k, l, a, { rot: 1.48 + (c - 4.5) * 0.02 });
     }
     g.mold.forEach((m, i) => {
-      if (!m) return; const r = Math.floor(i / COLS), c = i % COLS, f = frames['mold.' + i % 3], [x, y, k] = spot(r + 0.55, c + 0.5), s = CELL * 1.06 / f.w * k * Math.min(1.08, 0.66 + m.age / CFG.mold.spread * 0.42) * (1 + Math.sin(t * 2 + i) * 0.015);
+      if (!m) return; const r = rowOf(i), c = colOf(i), f = frames['mold.' + i % 3], [x, y, k] = spot(r + 0.55, c + 0.5), s = CELL * 1.06 / f.w * k * Math.min(1.08, 0.66 + m.age / CFG.mold.spread * 0.42) * (1 + Math.sin(t * 2 + i) * 0.015);
       shape('soft', x, y + 3 * k, 136 * k, 88 * k * tall, [0.03, 0.01, 0.04], 0.6); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, s, s * 0.7 * mix(1, tall, 0.8));
     });
     g.holes.forEach((h, i) => { // нора: дуга по краю показывает, скоро ли полезет следующий
-      if (!h) return; const r = Math.floor(i / COLS), c = i % COLS, f = frames.hole, [x, y, k] = spot(r + 0.55, c + 0.5), q = CELL * 1.04 / f.w * k * big, on = ease(clamp((t - (dugAt.get(i) ?? -9)) * 3, 0.1, 1));
+      if (!h) return; const r = rowOf(i), c = colOf(i), f = frames.hole, [x, y, k] = spot(r + 0.55, c + 0.5), q = CELL * 1.04 / f.w * k * big, on = ease(clamp((t - (dugAt.get(i) ?? -9)) * 3, 0.1, 1));
       shape('soft', x, y + 4 * k, 150 * k, 84 * k * tall, [0.03, 0.02, 0.02], 0.7); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, q * on, q * 0.74 * mix(1, tall, 0.7) * on, {});
     });
     for (const p of g.pools) drawPool(p);
     for (const [r, c, a] of glowing) tile(r, c, [1, 0.8, 0.5], a, 1);
     lit();
-    g.holes.forEach((h, i) => { if (h) band(Math.floor(i / COLS) + 0.55, i % COLS + 0.5, 0.5, clamp(1 - h.t / CFG.dig.every, 0, 1), [1, 0.34, 0.16], 0.75 + Math.sin(t * 6) * 0.15, 0.1); });
+    g.holes.forEach((h, i) => { if (h) band(rowOf(i) + 0.55, colOf(i) + 0.5, 0.5, clamp(1 - h.t / CFG.dig.every, 0, 1), [1, 0.34, 0.16], 0.75 + Math.sin(t * 6) * 0.15, 0.1); });
     // пламя: четыре кадра сменяют друг друга и дышат по высоте
     const low = night * (1 - heat), size = mix(1, 0.55, low) * (1 + heat * 0.35);
     for (let i = 0; i < 3; i++) {
@@ -661,7 +662,7 @@ export async function createView(canvas, onProgress) {
     // отсвет печки в самой печке и на земле
     const fx = 114 * K + ox, fy = sy(352); shape('soft', fx, fy, (300 + heat * 260) * K * size, (300 + heat * 200) * K * size, [1, 0.42, 0.1], 0.30 * flare, { add: 1 });
     if (heat > 0.15 && Math.random() < heat) spray('#soft', HEARTH[0] + 0.05, HEARTH[1] + rand(-0.2, 0.2), HEARTH[2] + rand(-0.3, 0.1), 2, { v: 0.5, wind: 0.9, up: 2.2, g: -0.6, s0: 0.2, s1: 0.5, grow: -0.5, life: 0.7, add: 1, alpha: 0.8, cols: [[1, 0.5, 0.12], [1, 0.72, 0.24], [1, 0.32, 0.08]] });
-    for (let i = 0; i < g.logs; i++) { const f = frames.log, [x, y, k] = spot(0.4 + i % 2 * 0.1, -0.78 + i * 0.3, i === 2 ? 0.2 : 0), q = 58 / f.w * k * big, [l, e] = light(0.5, -0.8); shape('soft', x, y, 74 * k, 22 * k, [0.02, 0.01, 0.02], 0.6); put(f, x, y, q, q, { left: l, right: e, rot: (i - 1) * 0.1 }); }
+    for (let i = 0; i < g.logs; i++) { const f = frames.log, [x, y, k] = spot(...PILE[i]), q = 58 / f.w * k * big, [l, e] = light(0.5, KEG); shape('soft', x, y, 74 * k, 22 * k, [0.02, 0.01, 0.02], 0.6); put(f, x, y, q, q, { left: l, right: e, rot: (i - 1) * 0.1 }); }
     const [mx, my] = spot(2.2, 9.4); shape('soft', mx, my, 620 * K, 760 * K * tall, [0.32, 0.5, 1], (0.05 + gust * 0.08) * moon * mix(1, 0.4, night), { add: 1 });
     rays(0);
   }
@@ -688,7 +689,7 @@ export async function createView(canvas, onProgress) {
     for (const q of g.shots) if (q.fire) lamps.push({ d: q.row + FEET, c: q.x, r: 0.9, p: 0.5, col: [1, 0.5, 0.14] });
     moon = (calm.matches ? 1 : 0.86 + 0.14 * Math.sin(t * 0.21) * Math.sin(t * 0.083 + 1)) * (1 - gust * 0.45); candle = calm.matches ? 1 : 0.9 + Math.sin(t * 5.7) * 0.05 + (noise(Math.floor(t * 8)) - 0.5) * 0.12;
     draws.length = shades.length = posts.length = glowing.length = 0; drawLantern(g, dt);
-    g.kegs.forEach((ok, r) => { if (ok) posts.push({ d: r + FEET, c: KEG }); }); g.jars.forEach((j, i) => { if (j) posts.push({ d: Math.floor(i / COLS) + FEET, c: i % COLS + 0.5 }); });
+    g.kegs.forEach((ok, r) => { if (ok) posts.push({ d: r + FEET, c: KEG }); }); g.jars.forEach((j, i) => { if (j) posts.push({ d: rowOf(i) + FEET, c: colOf(i) + 0.5 }); });
     g.kegs.forEach((ok, r) => {
       if (!ok) return; const f = frames.barrel, d = r + FEET, u = TALL.barrel / f.body, scare = g.foes.some(q => q.row === r && q.x < 0.8) ? jitter(r + 1, 5) * 0.05 : 0;
       shades.push(() => shadow(f, d, KEG, u));
@@ -729,7 +730,7 @@ export async function createView(canvas, onProgress) {
     if (e.type === 'stoke') {
       shake = Math.max(shake, 5); flash(0.4, -0.8, 4.5, 1.3, [1, 0.52, 0.16], 1.1); spray('#soft', ...HEARTH, 26, { v: 2.2, wind: 2.6, up: 3, g: 1, s0: 0.2, s1: 0.6, grow: -0.6, life: 0.9, add: 1, alpha: 0.85, cols: [[1, 0.5, 0.12], [1, 0.72, 0.24], [1, 0.32, 0.08]] }); spark(...HEARTH, 24);
       act(1.5, k => { for (const d of [1, 3.8]) lamps.push({ d, c: -1 + k * 11.5, r: 1.9, p: 1.15 * (1 - k * k), col: [1, 0.56, 0.18] }); }, 0); // волна тепла катится от печки к пролому
-      for (const i of e.thawed) { const d = Math.floor(i / COLS) + FEET, c = i % COLS + 0.5; act(0.01, () => { spray('shards', d, c, 0.6, 5, { v: 2.2, up: 2.6, s0: 0.16, s1: 0.28 }); spray('smoke', d, c, 0.6, 6, { v: 0.6, up: 1.4, g: -0.4, s0: 0.2, s1: 0.36, grow: 1.4, life: 1, alpha: 0.5 }); }, 0, c * 0.11); }
+      for (const i of e.thawed) { const d = rowOf(i) + FEET, c = colOf(i) + 0.5; act(0.01, () => { spray('shards', d, c, 0.6, 5, { v: 2.2, up: 2.6, s0: 0.16, s1: 0.28 }); spray('smoke', d, c, 0.6, 6, { v: 0.6, up: 1.4, g: -0.4, s0: 0.2, s1: 0.36, grow: 1.4, life: 1, alpha: 0.5 }); }, 0, c * 0.11); }
       return;
     }
     if (e.type === 'carry') { hint.t = 1; hint.cells = halo(g, e.r, e.c); return; }
@@ -743,12 +744,12 @@ export async function createView(canvas, onProgress) {
     }
     if (e.type === 'broom') { // метла проходит весь ряд и гонит перед собой пыль
       const a = e.r + FEET, f = frames.broom; shake = Math.max(shake, 8);
-      act(1, k => { const c = mix(-0.6, COLS + 0.8, k), [x, y, m] = spot(a, c, 0.04 + Math.abs(Math.sin(k * 20)) * 0.14), s = 210 / f.h * m * big, [l, r] = light(a, c, 1, 0.6); put(f, x, y, s, s, { rot: 0.25 + Math.sin(k * 40) * 0.3, left: l, right: r, alpha: Math.min(1, (1 - k) * 8) }); spray('smoke', a, c + 0.4, 0.1, 2, { v: 1.2, wind: 3, up: 1.6, g: 0, s0: 0.24, s1: 0.5, grow: 1.4, life: 0.8, alpha: 0.5, cols: [[0.72, 0.58, 0.45]] }); }, a + 0.06); return;
+      act(1, k => { const c = mix(LEFT - 0.6, COLS + 0.8, k), [x, y, m] = spot(a, c, 0.04 + Math.abs(Math.sin(k * 20)) * 0.14), s = 210 / f.h * m * big, [l, r] = light(a, c, 1, 0.6); put(f, x, y, s, s, { rot: 0.25 + Math.sin(k * 40) * 0.3, left: l, right: r, alpha: Math.min(1, (1 - k) * 8) }); spray('smoke', a, c + 0.4, 0.1, 2, { v: 1.2, wind: 3, up: 1.6, g: 0, s0: 0.24, s1: 0.5, grow: 1.4, life: 0.8, alpha: 0.5, cols: [[0.72, 0.58, 0.45]] }); }, a + 0.06); return;
     }
     if (e.type === 'dig' || e.type === 'crawl') { const c = e.c + 0.5, d = e.r + 0.6; if (e.type === 'dig') dugAt.set(S.idx(e.r, e.c), t); soil(d, c, e.type === 'dig' ? 30 : 12, e.type === 'dig' ? 5 : 3.4); spray('smoke', d, c, 0.05, 6, { v: 1.4, up: 0.8, g: 0, s0: 0.2, s1: 0.4, grow: 1.3, life: 0.7, alpha: 0.45, cols: [[0.62, 0.48, 0.38]] }); shake = Math.max(shake, e.type === 'dig' ? 6 : 1.5); return; }
     if (e.type === 'plug') { const c = e.c + 0.5, d = e.r + 0.6; if (e.how === 'jar') act(0.01, () => { soil(d, c, 12, 2.6); wave(d, c, 0.9, [1, 0.8, 0.5]); }, 0, 0.18); else { spray('#disc', d, c, 0.1, 16, { v: 1.2, up: 3.4, s0: 0.04, s1: 0.09, life: 0.7, cols: DROPS.cuke }); wave(d, c, 0.9, [0.7, 1, 0.5]); } return; }
     if (e.type === 'flood') { const d = e.r + 0.6; soil(d, e.x, 22, 4.6); spray('#disc', d, e.x, 0.1, 22, { v: 1.8, up: 5, s0: 0.04, s1: 0.1, life: 0.8, cols: DROPS.cuke }); shake = Math.max(shake, 5); return; }
-    if (e.type === 'log') { toss('log', 66, [e.r + FEET, e.x, 0.5], [0.5, -0.5, 0.3], 0.75, () => spray('smoke', 0.6, -0.5, 0.05, 5, { v: 0.9, up: 0.5, g: 0, s0: 0.12, s1: 0.2, grow: 1.2, life: 0.5, alpha: 0.4 })); spark(e.r + FEET, e.x, 0.5, 8); return; }
+    if (e.type === 'log') { toss('log', 66, [e.r + FEET, e.x, 0.5], [0.4, KEG - 0.7, 0.3], 0.75, () => spray('smoke', 0.5, KEG - 0.7, 0.05, 5, { v: 0.9, up: 0.5, g: 0, s0: 0.12, s1: 0.2, grow: 1.2, life: 0.5, alpha: 0.4 })); spark(e.r + FEET, e.x, 0.5, 8); return; }
     if (e.type === 'salted') { spray('#shard', e.r + FEET, e.x, 0.3, 9, { v: 1.8, up: 3.2, s0: 0.05, s1: 0.1, life: 0.8, add: 1, cols: [[1, 1, 1], [0.8, 0.92, 1]] }); return; }
     if (e.type === 'rush') { const a = e.r + FEET; flash(a, e.x, 1.4, 0.7, [0.6, 0.85, 1], 0.35); spray('smoke', a, e.x + 0.3, 0.05, 9, { v: 1.5, wind: 1, up: 0.8, g: 0, s0: 0.2, s1: 0.4, grow: 1.5, life: 0.7, alpha: 0.6, cols: [[0.86, 0.93, 1]] }); return; }
     if (e.type === 'bump') {
@@ -787,7 +788,7 @@ export async function createView(canvas, onProgress) {
       const m = 1 + (e.lv - 1) * 0.22; splash(e.kind, d, c, (e.kind === 'adj' ? 3.1 : e.kind === 'horse' ? 2.7 : 2.3) * m); wave(d, c, e.lv === 3 ? 2.6 : 1.55, e.kind === 'adj' ? [1, 0.4, 0.1] : [1, 0.86, 0.5]);
       flash(d, c, 1.6 * m, e.kind === 'adj' ? 1.5 : 0.75, e.kind === 'adj' ? [1, 0.36, 0.1] : [1, 0.86, 0.58], e.kind === 'adj' ? 0.6 : 0.4);
       // аджика третьего уровня выжигает весь ряд
-      if (e.kind === 'adj' && e.lv === 3) for (let b = 0; b < COLS; b++) act(0.6, () => { if (Math.random() < 0.8) flame(d + rand(-0.3, 0.2), b + rand(0, 1), 0.1, 2); lamps.push({ d, c: b + 0.5, r: 1, p: 0.5, col: [1, 0.4, 0.1] }); }, 8, Math.abs(b + 0.5 - c) * 0.05);
+      if (e.kind === 'adj' && e.lv === 3) for (let b = LEFT; b < COLS; b++) act(0.6, () => { if (Math.random() < 0.8) flame(d + rand(-0.3, 0.2), b + rand(0, 1), 0.1, 2); lamps.push({ d, c: b + 0.5, r: 1, p: 0.5, col: [1, 0.4, 0.1] }); }, 8, Math.abs(b + 0.5 - c) * 0.05);
       spray('#disc', d, c, 0.5, 22, { v: 3.4, up: 5, s0: 0.04, s1: 0.11, cols: DROPS[e.kind] }); spray('glass', d, c, 0.5, 5, { v: 2.8, up: 3.6, s0: 0.14, s1: 0.24, life: 0.9 });
       if (e.kind === 'cab') wave(d, c, 2.4, [1, 1, 0.9]); if (e.kind === 'dill') for (let a = -1; a <= 1; a++) spray('sprig', d + a, c, 0.6, 4, { v: 0.4, wind: 7, up: 1, g: 1, s0: 0.3, s1: 0.45, life: 0.8 });
       shake = Math.max(shake, e.kind === 'adj' ? 9 : 3);
@@ -819,10 +820,12 @@ export async function createView(canvas, onProgress) {
   }
 
   // ---------- для игры ----------
-  function cell(px, py) { // куклы высокие, поэтому целимся чуть ниже пальца
+  // Куклы высокие, поэтому целимся чуть ниже пальца. У банки в дальнем ряду голова уже на фоне стены и печи: jar говорит, стоит ли в клетке банка
+  function cell(px, py, jar) {
     px = (px - lens.x) / lens.z + lens.x; py = (py - lens.y) / lens.z + lens.y;
     const y0 = (py - oy) / K + CELL * 0.24 * big, y = y0 < SKIRT ? y0 : SKIRT + (y0 - SKIRT) / tall, k = (y - HORIZON) / (BOTTOM - HORIZON), r = Math.floor((A - 1 / k) / B), c = Math.floor(((px - ox) / K - MID) / (CELL * k) + COLS / 2);
-    return r >= 0 && r < ROWS && c >= 0 && c < COLS ? { r, c } : null;
+    if (jar && y < TOP) { const q = Math.floor(((px - ox) / K - MID) / (CELL * near(FEET)) + COLS / 2); return jar(0, q) && py > spot(FEET, q, 1.25)[1] ? { r: 0, c: q } : null; }
+    return r >= 0 && r < ROWS && c >= LEFT && c < COLS ? { r, c } : null;
   }
   // Попал ли палец в печку или в дрова рядом с ней
   function stove(px, py) { px = (px - lens.x) / lens.z + lens.x; py = (py - lens.y) / lens.z + lens.y; const x = (px - ox) / K; return x > -10 && x < 215 && py > sy(200) && py < sy(500); }
