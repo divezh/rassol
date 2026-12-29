@@ -108,12 +108,13 @@
 
   // Из старого сохранения или чужого кода собирает исправный профиль, всё незнакомое отбрасывает
   function clean(raw, CFG) {
-    const q = obj(raw), p = { v: 3, era: int(q.era), name: tidy(q.name), face: 'cuke', points: int(q.points), lids: {}, best: {}, kit: [], deck: [], home: { n: 0 }, beat: {}, made: {}, sum: {}, day: { on: '', best: 0, won: '', run: 0, most: 0 }, orders: { done: 0, next: 0, last: '', list: [] } };
+    const q = obj(raw), p = { v: 3, era: int(q.era), name: tidy(q.name), face: 'cuke', points: int(q.points), lids: {}, best: {}, kit: [], deck: [], home: { n: 0 }, beat: {}, made: {}, riddles: 0, sum: {}, day: { on: '', best: 0, won: '', run: 0, most: 0 }, orders: { done: 0, next: 0, last: '', list: [] } };
     if (faces(p.points).includes(q.face)) p.face = q.face;
     for (const l of CFG.levels) { const lids = int(obj(q.lids)[l.id]) & 15, best = int(obj(q.best)[l.id]); if (lids) p.lids[l.id] = lids; if (best) p.best[l.id] = best; }
     if (Array.isArray(q.kit)) p.kit = [...new Set(q.kit)].filter(k => typeof k === 'string' && Object.hasOwn(CFG.shelf.things, k));
     if (Array.isArray(q.deck)) p.deck = [...new Set(q.deck)].filter(k => typeof k === 'string' && Object.hasOwn(CFG.jars, k));
     for (const [to, from, all] of [[p.beat, obj(q.beat), CFG.foes], [p.made, obj(q.made), CFG.jars]]) for (const k of Object.keys(all)) { const n = int(from[k]); if (n) to[k] = n; }
+    p.riddles = int(q.riddles) & ((1 << CFG.puzzles.length) - 1); // решённые расклады «Последнего рассола»
     p.home.n = int(obj(q.home).n); for (const k of Object.keys(CFG.home)) { const n = Math.min(CFG.home[k].price.length, int(obj(q.home)[k])); if (n) p.home[k] = n; }
     for (const k of [...SUMS, ...TOPS]) p.sum[k] = int(obj(q.sum)[k]);
     p.sum.nights = Math.max(p.sum.nights, int(q.nights)); // раньше рекорд ночей лежал отдельно
@@ -163,7 +164,7 @@
     const p = structuredClone(a), rise = (x, y) => { for (const k of Object.keys(y)) x[k] = Math.max(x[k] || 0, y[k]); };
     p.stamps = [...new Set([...a.stamps, ...b.stamps])];
     p.stamp = a.stamp || b.stamp;
-    p.points = Math.max(a.points, b.points); rise(p.best, b.best); rise(p.sum, b.sum); rise(p.beat, b.beat); rise(p.made, b.made);
+    p.points = Math.max(a.points, b.points); rise(p.best, b.best); rise(p.sum, b.sum); rise(p.beat, b.beat); rise(p.made, b.made); p.riddles |= b.riddles;
     for (const k of Object.keys(b.lids)) p.lids[k] = (p.lids[k] || 0) | b.lids[k];
     if (b.name) p.name = b.name; if (b.points >= a.points) p.face = b.face; if (!p.kit.length) p.kit = [...b.kit]; if (!p.deck.length) p.deck = [...b.deck]; if (b.home.n > a.home.n) p.home = { ...b.home };
     const x = p.day, y = b.day, most = Math.max(x.most, y.most); if (y.won > x.won || (y.won === x.won && y.run > x.run)) { x.won = y.won; x.run = y.run; } if (y.on > x.on || (y.on === x.on && y.best > x.best)) { x.on = y.on; x.best = y.best; } x.most = most; if (b.orders.done > p.orders.done) p.orders = structuredClone(b.orders);

@@ -2,7 +2,7 @@
 <html lang="ru" data-build="">
 <head>
 <meta charset="utf-8">
-<title>Рассол 0.5 · Ещё одна ночь</title>
+<title>Рассол 0.5.1 · Последний рассол</title>
 <meta name="description" content="Погреб под землёй, заснеженный двор над ним, и к бочкам лезут гости. Расставляй живые банки, закатывай их до короны или вскрывай врагам под нос.">
 <meta property="og:type" content="website"><meta property="og:locale" content="ru_RU"><meta property="og:url" content="https://divezh.github.io/rassol/">
 <meta property="og:title" content="Рассол: защита погреба"><meta property="og:description" content="Погреб под землёй, заснеженный двор над ним, и к бочкам лезут гости. Расставляй живые банки, закатывай их до короны или вскрывай врагам под нос.">
@@ -85,6 +85,10 @@ header>*{pointer-events:auto;flex:none}
 .fly{position:absolute;font:30px/1 var(--hand);color:#fff3d2;text-shadow:0 0 3px #2b1a12,0 2px 0 #2b1a12,0 0 12px #000;transform:translate(-50%,-50%);animation:up 1.1s ease-out forwards;pointer-events:none}
 .fly.times{margin:-34px 0 0 14px;font-size:30px}.fly.x3{color:#ffb63a}.fly.x4{color:#ff8f3a;font-size:36px}.fly.x5{color:#ff5f3a;font-size:42px}
 .fly.brew{font-size:32px;color:#ffe08a;white-space:nowrap;animation:brewed 3.2s ease-out forwards}@keyframes brewed{0%{opacity:0;transform:translate(-50%,-20%) scale(.7)}10%,78%{opacity:1;transform:translate(-50%,-90%)}100%{opacity:0;transform:translate(-50%,-130%)}}
+.puzzle .stat:has(#salt),.puzzle #raise,.puzzle #open-gain{display:none}.puzzle #pop{width:240px;grid-template-columns:1fr}
+.turns{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 40px;margin:8px 0}.turns h3{margin:0 0 4px}.turns ul{list-style:none;margin:0;padding:0;display:flex;gap:14px;justify-content:center}.turns li{font-size:14px}.turns li img{display:block;width:66px;height:66px;margin:0 auto 2px;object-fit:contain;filter:drop-shadow(0 3px 3px #0008)}
+.sticker{object-fit:contain;transform:rotate(-6deg);filter:drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(0 3px 4px #0007)}.sticker:nth-child(2){transform:rotate(5deg)}.sticker.dim{filter:brightness(0);opacity:.18}.stuck .sticker{width:150px;height:150px}.stickers{display:flex;justify-content:center;gap:16px;margin-top:10px}.stickers img{width:58px;height:58px}
+.bonus{display:flex;align-items:center;justify-content:center;gap:14px;margin:8px 0;text-align:left}.bonus img{width:64px;height:64px;object-fit:contain}.bonus p{margin:0;max-width:44ch}
 .prizes .gold{color:#ffd27a}.soft{margin:4px 0;padding:7px 16px 9px;border-radius:8px;background:#0005;box-shadow:inset 0 0 0 1px #f2a33a99;color:#ffe3ad;font:19px/1 var(--hand)}.soft:hover{background:#ffffff18}.prizes .swap{display:grid;grid-template-columns:repeat(auto-fill,56px);gap:7px}.prizes .swap button{height:56px}.prizes .swap button:hover{transform:translateY(-3px)}.prizes .swap img{inset:5px;width:46px;height:46px;margin:0}@media(max-width:520px){.fly.brew{font-size:26px}}
 .fly.loss{color:#ff8f6a}.fly.salt{font-size:23px;color:#e4f3ff;padding-left:22px;background:url(assets/ui/salt.webp) left center/20px auto no-repeat}
 @keyframes up{to{transform:translate(-50%,-190%);opacity:0}}
@@ -282,9 +286,9 @@ article.leaf{border-radius:18px 6px 6px 10px;box-shadow:inset 14px 0 22px -10px 
 #book blockquote{margin:5px 0 0;font:19px/1.18 var(--hand);color:#493225}
 @media(max-height:460px){#book .memo{clear:both;font-size:13px;margin-top:4px;padding-top:4px}#book blockquote{font-size:16px}}
 @media(max-width:700px){.modes button{padding:9px 10px;font-size:17px}}
-.ways #taste{display:flex;align-items:center;gap:5px;position:relative;background:#76341d;color:#ffe5a4;opacity:1}
-#taste img{width:32px;height:39px;object-fit:contain;margin:-12px 0 -6px -8px;transform:rotate(-10deg);filter:drop-shadow(1px 2px 2px #120801aa)}
-#taste:hover{filter:brightness(1.18)}
+.ways #taste,.ways #riddle{display:flex;align-items:center;gap:5px;position:relative;background:#76341d;color:#ffe5a4;opacity:1}
+#taste img,.ways #riddle img{width:32px;height:39px;object-fit:contain;margin:-12px 0 -6px -8px;transform:rotate(-10deg);filter:drop-shadow(1px 2px 2px #120801aa)}
+#taste:hover,.ways #riddle:hover{filter:brightness(1.18)}
 .samples{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}
 .samples img{height:clamp(76px,17vh,156px);max-width:100%;object-fit:contain;filter:drop-shadow(0 6px 5px #0e0c0a80)}
 .samples b{display:block;font:24px/1.2 var(--hand);color:#ffd184}
@@ -298,7 +302,7 @@ article.leaf{border-radius:18px 6px 6px 10px;box-shadow:inset 14px 0 22px -10px 
 .slate dl:has(>div:nth-child(5):last-child){grid-template-columns:repeat(5,1fr)}
 @media(max-width:700px){
  .ways{gap:3px}.ways button{padding:9px 8px;font-size:16px}.ways button em{display:block;margin:4px 0 0}
- #taste img{width:24px;margin:0}#book nav button{padding:11px 5px;font-size:clamp(12px,3.35vw,16px)}
+ #taste img,.ways #riddle img{width:24px;margin:0}#book nav button{padding:11px 5px;font-size:clamp(12px,3.35vw,16px)}
  .samples{gap:6px}.samples b{font-size:18px}.samples p{font-size:13px}
  .things.rack button{flex-basis:54px;height:57px}
  .slate dl:has(>div:nth-child(5):last-child){grid-template-columns:repeat(3,1fr)}

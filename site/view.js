@@ -416,8 +416,8 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     const spot0 = chosen || hover, j = spot0 && g.jars[S.idx(spot0.r, spot0.c)];
     if (pick === 'lamp' && !chosen) { if (hover) { cells = halo(g, hover.r, hover.c); col = [1, 0.7, 0.3]; } }
     else if (pick === 'cat' && !chosen) { if (hover) { cells = Array.from({ length: COLS - LEFT }, (_, c) => [hover.r, c + LEFT]); col = [1, 0.6, 0.18]; } }
-    else if (j) { const look = chosen?.look; cells = look === 'open' ? reach('open', spot0.r, spot0.c, j.lv) : reach(j.kind, spot0.r, spot0.c, Math.min(3, j.lv + (look === 'raise' ? 1 : 0))); if (look === 'open') col = [1, 0.42, 0.16]; if (!chosen) col = S.stage(j) === 'fresh' || j.ice > 0 ? [0.4, 0.66, 1] : col; }
-    else if (hover && !chosen) { const bad = S.canPlace(g, pick, hover.r, hover.c); cells = bad ? [[hover.r, hover.c]] : reach(pick, hover.r, hover.c); if (bad) col = [1, 0.2, 0.12]; }
+    else if (j) { const look = g.puzzle ? 'open' : chosen?.look; cells = look === 'open' ? reach('open', spot0.r, spot0.c, j.lv) : reach(j.kind, spot0.r, spot0.c, Math.min(3, j.lv + (look === 'raise' ? 1 : 0))); if (look === 'open') col = [1, 0.42, 0.16]; if (!chosen && !g.puzzle) col = S.stage(j) === 'fresh' || j.ice > 0 ? [0.4, 0.66, 1] : col; }
+    else if (hover && !chosen && pick) { const bad = S.canPlace(g, pick, hover.r, hover.c); cells = bad ? [[hover.r, hover.c]] : reach(pick, hover.r, hover.c); if (bad) col = [1, 0.2, 0.12]; }
     else if (hint.t > 0) { cells = hint.cells; if (opening && g.t < opening.until) col = [1, 0.42, 0.16]; }
     if (cells) for (const [r, c] of cells) tile(r, c, col, 0.26 + Math.sin(t * 5) * 0.05, 1);
   }

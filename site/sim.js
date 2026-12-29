@@ -96,6 +96,19 @@
     // вызов дня: сцена, две помехи и две хитрости выпадают по дате и у всех одинаковы. need: сколько ночей надо пережить, чтобы он открылся.
     // Первая победа за день приносит prize очков и ещё more за каждый день подряд, но не больше most дней
     day: { need: 3, from: 4, prize: 500, more: 100, most: 6 },
+    // «Последний рассол»: сколько вскрытий дают и сами расклады. jars: банка, ряд, место, уровень; waves: секунда, потом гости: кто, ряд, где появится
+    brines: 3,
+    puzzles: [
+      { id: 'near', name: 'Подпусти поближе',
+        jars: [['tomato', 2, 3, 2], ['tomato', 1, 4, 2], ['tomato', 3, 4, 2], ['cuke', 2, 1, 2], ['cab', 0, 2, 1]],
+        waves: [[1, ['spore', 1, 6], ['spore', 2, 6.9], ['spore', 3, 7.8]], [15, ['spore', 0, 7], ['spore', 1, 7.6], ['spore', 2, 8.4], ['spore', 3, 8.6], ['spore', 4, 7.8], ['spore', 4, 8.7]]] },
+      { id: 'fire', name: 'Острая полка',
+        jars: [['adj', 2, 3, 2], ['horse', 2, 4, 2], ['onion', 1, 4, 2], ['tomato', 0, 2, 2], ['clove', 4, 1, 2]],
+        waves: [[1, ['spore', 0, 5.6], ['spore', 0, 6.4], ['spore', 1, 6.2]], [14, ['puff', 1, 6.6], ['puff', 3, 6.6], ['puff', 2, 8], ['spiky', 1, 10.4], ['spiky', 3, 10.4], ['spiky', 2, 10.8]]] },
+      { id: 'crown', name: 'Короны на потом',
+        jars: [['kvas', 2, 2, 2], ['cuke', 1, 2, 3], ['cuke', 3, 2, 3], ['tomato', 0, 4, 2], ['tomato', 4, 4, 2]],
+        waves: [[1, ['spore', 0, 6.4], ['spore', 0, 7], ['spore', 1, 6.8], ['spore', 4, 6], ['spore', 4, 6.3], ['spore', 3, 6.4]], [20, ['spore', 1, 6.6], ['frost', 2, 7], ['frost', 2, 7.2], ['spore', 3, 6.6], ['spore', 0, 7], ['spore', 4, 7.3]]] },
+    ],
     // сложность боя: odds меняют врагов и соль, score множит очки. Вызов дня и долгая зима всегда обычные
     modes: {
       easy: { name: 'Оттепель', score: 0.75, odds: { hp: 0.8, speed: 0.92, pace: 0.9, drip: 1.25 } },
@@ -504,6 +517,17 @@
     return g;
   }
 
+  // «Последний рассол»: на поле уже стоят зрелые банки, сами они молчат. Две волны надо пережить тремя вскрытиями, не пустив к бочкам никого
+  function puzzle(i = 0) {
+    const q = CFG.puzzles[i] || CFG.puzzles[0], g = create({ level: CFG.levels.findIndex(l => l.id === 'cab'), seed: 1, deck: [] });
+    g.trial = true; g.puzzle = { i: CFG.puzzles.indexOf(q), left: CFG.brines }; g.salt = 0; g.odds = { ...g.odds, speed: 1.6, drip: 0 };
+    for (const [kind, r, c, lv] of q.jars) g.jars[idx(r, c)] = { id: g.id++, kind, lv, rot: 0, age: 99, hp: CFG.jars[kind].tiers[lv - 1].hp, cd: 0, hurt: 0, ice: 0 };
+    g.queue = q.waves.flatMap(([t, ...list], n) => [{ t, turn: n + 1 }, ...list.map(([kind, row, x]) => ({ t: t + 0.1, kind, row, x }))]);
+    g.next = 0; return g;
+  }
+  // Вскрывать больше нечем, и лужи высохли: дальше гости дойдут до бочек сами, ждать незачем
+  const stuck = g => g.puzzle && (g.barrel < CFG.barrel || (!g.pools.length && !g.lobs.length && !g.rolls.length && (g.foes.length || g.next < g.queue.length) && (!g.puzzle.left || !g.jars.some(Boolean))));
+
   function canPlace(g, kind, r, c) {
     if (g.status !== 'play' || !inside(r, c) || !g.deck.includes(kind)) return 'no';
     if (g.jars[idx(r, c)]) return 'busy';
@@ -541,7 +565,7 @@
   // Закатать: банка поднимается на уровень, снова цела и зреет заново. Возвращает причину отказа
   function canRaise(g, r, c) {
     const jar = inside(r, c) && g.jars[idx(r, c)];
-    if (g.status !== 'play' || !jar) return 'no';
+    if (g.status !== 'play' || !jar || g.puzzle) return 'no';
     if (jar.lv >= topOf(g)) return 'top';
     if (jar.ice > 0) return 'ice';
     if (!ripe(jar)) return 'fresh';
@@ -565,16 +589,19 @@
   }
 
   // Заражённую банку можно вскрыть и незрелой, чтобы спасти хотя бы часть соли
-  function canOpen(g, r, c) {
+  function canOpen(g, r, c, free) {
     const jar = inside(r, c) && g.jars[idx(r, c)];
     if (g.status !== 'play' || !jar) return 'no';
+    if (g.puzzle && !free && !g.puzzle.left) return 'spent';
     if (jar.ice > 0) return 'ice';
     return ripe(jar) || jar.rot > 0.02 ? '' : 'fresh';
   }
 
-  function open(g, r, c) {
-    const why = canOpen(g, r, c);
+  // free: банку открыла соседняя, на счёт вскрытий это не идёт
+  function open(g, r, c, free) {
+    const why = canOpen(g, r, c, free);
     if (why) return why;
+    if (g.puzzle && !free) g.puzzle.left--;
     // Окно цепочки измеряется игровым временем, поэтому пауза его не тратит.
     const chain = comboLeft(g) > 0 ? g.combo.n + 1 : 1;
     const bonus = comboBonus(g), linked = paired(g,r,c);
@@ -609,9 +636,9 @@
     emit(g, 'open', { r, c, kind: jar.kind, lv: jar.lv, salt, chain });
     if (linked && jar.kind === 'kvas') for (const [a,b] of sides) {
       const j = inside(r+a,c+b) && g.jars[idx(r+a,c+b)];
-      if (j?.kind === 'cuke' && ripe(j)) open(g,r+a,c+b);
+      if (j?.kind === 'cuke' && ripe(j)) open(g,r+a,c+b,true);
     }
-    if (o.chain) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) open(g, r + a, c + b);
+    if (o.chain) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) open(g, r + a, c + b, true);
     if (o.chain) g.stats.chain = Math.max(g.stats.chain, g.stats.opened - before - 1);
     if (g.tricks.bottom && nth % CFG.tricks.bottom.every === 0) { fill(g, jar.kind, r, c, 1); emit(g, 'refill', { r, c, kind: jar.kind }); }
     return '';
@@ -647,7 +674,7 @@
   }
 
   // На рассоле плесень не растёт
-  const addMold = (g, r, c) => { const i = idx(r, c); if (!g.jars[i] && !g.mold[i] && !g.holes[i] && !g.drifts[i] && !g.pools.some(p => within(p, r, c + 0.5))) g.mold[i] = { age: 0 }; };
+  const addMold = (g, r, c) => { const i = idx(r, c); if (!g.puzzle && !g.jars[i] && !g.mold[i] && !g.holes[i] && !g.drifts[i] && !g.pools.some(p => within(p, r, c + 0.5))) g.mold[i] = { age: 0 }; };
   // Сугробы: банку на такую клетку не поставить. Тают у жаровни, рядом со сбитнем, от рассола и от жара печи
   function snowfall(g, n) {
     const free = g.jars.map((j, i) => i).filter(i => colOf(i) > 0 && colOf(i) < COLS - 1 && !g.jars[i] && !g.mold[i] && !g.holes[i] && !g.drifts[i] && !warmed(g, rowOf(i), colOf(i)));
@@ -669,6 +696,7 @@
         g.jars[i] = null; if (jar.flat) { g.stats.crushed++; emit(g, 'crushed', { r, c }); } else { g.stats.eaten++; addMold(g, r, c); emit(g, 'eaten', { r, c }); }
         continue;
       }
+      if (g.puzzle) { jar.hurt = Math.max(0, jar.hurt - dt); continue; }
       const rotting = spoils(g, r, c);
       const warm = warmed(g, r, c);
       jar.hurt = Math.max(0, jar.hurt - dt);
@@ -986,17 +1014,18 @@
     if (g.next >= g.queue.length && CFG.levels[g.level].endless) { night(g, CFG.levels[g.level]); g.offer = draw(g); if (g.offer) return; }
     while (g.next < g.queue.length && g.queue[g.next].t <= g.t) {
       const q = g.queue[g.next++];
-      if (q.wave) emit(g, 'wave', { r: q.row });
+      if (q.turn) emit(g, 'turn', { n: q.turn });
+      else if (q.wave) emit(g, 'wave', { r: q.row });
       else if (q.mice) emit(g, 'mice', { r: q.row });
       else if (q.wind) blow(g, CFG.wind.warn);
       else if (q.storm) { if (g.heat <= 0) { g.warn = CFG.storm.warn; emit(g, 'warn', {}); } }
       else if (q.kind === 'magpie') { spawn(g, 'magpie', 0, COLS, { high: 1 }); const f = g.foes[g.foes.length - 1]; mark(g, f); if (f.away) g.foes.pop(); else emit(g, 'thief', { r: f.row, c: colOf(f.at) }); }
-      else { spawn(g, q.kind, q.row, COLS + (CFG.foes[q.kind].boss ? 1 : 0), q.kind === 'mole' ? { under: true, exit: CFG.dig.from + Math.floor(rnd(g) * (CFG.dig.to - CFG.dig.from + 1)) } : q.log && { log: true }); if (q.kind === 'mole') emit(g, 'mole', { r: q.row }); if (CFG.foes[q.kind].boss) { if (CFG.levels[g.level].dusk) { g.lamp = lantern(); g.dim = true; } emit(g, 'boss', { kind: q.kind }); } if (q.log) emit(g, 'carrier', { r: q.row }); }
+      else { spawn(g, q.kind, q.row, q.x ?? COLS + (CFG.foes[q.kind].boss ? 1 : 0), q.kind === 'mole' ? { under: true, exit: CFG.dig.from + Math.floor(rnd(g) * (CFG.dig.to - CFG.dig.from + 1)) } : q.log && { log: true }); if (q.kind === 'mole') emit(g, 'mole', { r: q.row }); if (CFG.foes[q.kind].boss) { if (CFG.levels[g.level].dusk) { g.lamp = lantern(); g.dim = true; } emit(g, 'boss', { kind: q.kind }); } if (q.log) emit(g, 'carrier', { r: q.row }); }
     }
     for (const f of g.foes) if (f.tears) f.tears = 0;
     stepJars(g, dt); stepShots(g, dt); stepToss(g, dt); if (g.cat) stepCat(g, dt); stepFoes(g, dt); stepHoles(g, dt); stepMold(g, dt); if (outside(g)) stepDrifts(g, dt);
     g.stats.peak = Math.max(g.stats.peak || 0, Math.floor(g.salt));
-    if (g.barrel <= 0) { g.barrel = 0; g.status = 'lost'; emit(g, 'end', {}); }
+    if (g.barrel <= 0 || stuck(g)) { g.barrel = Math.max(0, g.barrel); g.status = 'lost'; emit(g, 'end', {}); }
     else if (g.next >= g.queue.length && !g.foes.length && !g.holes.some(Boolean) && !CFG.levels[g.level].endless) { g.status = 'won'; emit(g, 'end', {}); }
   }
 
@@ -1037,7 +1066,7 @@
     return g;
   }
 
-  const api = { opening, trial, paired, comboLeft, restore, outside, fuse, recipes, pool, daily, draw, take, trick, plan, full, ROWS, LEFT, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, melts, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx, rowOf, colOf };
+  const api = { opening, trial, puzzle, paired, comboLeft, restore, outside, fuse, recipes, pool, daily, draw, take, trick, plan, full, ROWS, LEFT, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, melts, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx, rowOf, colOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Rassol = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
