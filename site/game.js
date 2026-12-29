@@ -32,6 +32,17 @@ const FOES = {
   kara: 'Занимает три ряда. Пока на нём ледяной доспех, обычные удары почти не проходят: плавь его рассолом и огнём. Стучит посохом, и поднимается ветер, а на грядках вырастают сугробы.',
   mole: 'Роет ход прямо под банками и вылезает у них за спиной. Из норы раз в пять секунд лезет плесневик, пока её не заткнёшь любой банкой. Вскрой банку над бугром, и рассол выгонит крота наверх оглушённым.',
 };
+// Заметки бабушки. Открываются в альбоме, когда врага побил или банку поставил достаточно раз
+const NOTES = {
+  spore: 'Это ещё ничего. Вот в семьдесят восьмом плесень с соседкой здоровалась.', frost: 'Спорить с ним без толку. Подставь капусту, пусть остынет. Хотя куда ему ещё.', spiky: 'Гладить не советую. Дед погладил. Дед теперь вилкой ест левой рукой.',
+  bee: 'Мёда не даёт, зато гудит, как холодильник «Саратов». Укропом его, укропом.', puff: 'Наступать нельзя: был один, станет два. Как с родственниками на праздники.', ghost: 'Говорила я деду: заткни щель. Он говорит: сама вылетит. Не вылетела.',
+  yeti: 'Приходил просить соли. Я не дала. С тех пор и ходит каждую зиму, обижается.', mole: 'Весь огород мне перекопал. Одна польза: картошку сажать не надо, она сама проваливается.', magpie: 'Чайную ложку верни. Я всё помню.',
+  snowman: 'Морковку мою верни, ведро верни, а сам можешь таять.', mouse: 'Соль им зачем? Огурцы, говорят, сами засолим. Конкуренты.', goat: 'Не моя коза. Чья, не признаётся никто, а она уже третий шарф доедает.',
+  sled: 'В моём детстве на санках катались с горы. А этот катается по банкам. Вот и вся разница поколений.', finch: 'Красивый, глаз не оторвать. Пока не прицелится.', kara: 'Старый знакомый. Звал меня на танцы в пятьдесят третьем. Я выбрала деда, и правильно: дед хотя бы оттаивает.',
+  cuke: 'Огурец должен хрустеть так, чтобы соседи завидовали через стенку.', cab: 'Капусту мни с характером. Чем больше обиды вложишь, тем крепче стоит.', horse: 'Если от хрена не плачешь, значит, это редька.', dill: 'Укропа много не бывает. Бывает мало остального.',
+  honey: 'От простуды, от тоски и от мороза. От глупости не помогает, проверено.', adj: 'Рецепт из одного слова: терпи.', mush: 'Собирала там, где не скажу. И ты не спрашивай.', apple: 'Одно мочёное яблоко, и любой гость сам покатится домой.', kvas: 'Пробку держи от себя. Люстру мы так и не починили.',
+};
+const MODES = { easy: 'Гости слабее и медленнее, соль капает быстрее. Очков на четверть меньше.', norm: 'Как задумано.', hard: 'Гости крепче, быстрее, и их больше, а соли меньше. Очков в полтора раза больше, и за победу на карточке ночи останется снежинка.' };
 const LAMP = 'Выбери его и нажми на клетку: он переедет туда. Освещает три клетки на три, а враги под ним щурятся и идут вдвое медленнее.';
 const COALS = 'Выбери её и нажми на клетку: она переедет туда. В трёх клетках на три вокруг неё тепло: банки зреют на треть быстрее и не мёрзнут, а сугробы тают.';
 const CAT = 'Выбери его и нажми на ряд: он спрыгнет с печи, собьёт всех на пути и отбросит назад. Крота и сороку поймает, а об ежа уколется. Потом спит, и у горячей печи высыпается втрое быстрее.';
@@ -83,10 +94,10 @@ const YARD = CFG.levels.findIndex(l => l.yard), nightOf = i => (i >= YARD ? `Д�
 const total = () => CFG.levels.reduce((n, l, i) => n + [1, 2, 4].filter(b => mask(i) & b).length, 0), opened = k => total() >= CFG.shelf.things[k].at;
 const num = n => n.toLocaleString('ru-RU'), esc = text => text.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 // Настройки игрока. Пока он не решил сам, тряска и мерцание зависят от настроек системы
-const system = matchMedia('(prefers-reduced-motion: reduce)'), DEFAULTS = { bright: 0, quality: 'auto', bars: 'all', motion: null, hints: true, leave: true, speed: 1 }, opts = { ...DEFAULTS };
+const system = matchMedia('(prefers-reduced-motion: reduce)'), DEFAULTS = { bright: 0, quality: 'auto', bars: 'all', motion: null, hints: true, leave: true, speed: 1, mode: 'norm' }, opts = { ...DEFAULTS };
 try {
   const old = JSON.parse(localStorage.getItem('rassol-settings')) || {};
-  if (old.bright >= -1 && old.bright <= 1) opts.bright = +old.bright; if (['low', 'high'].includes(old.quality)) opts.quality = old.quality; if (['hurt', 'nums'].includes(old.bars)) opts.bars = old.bars; if (old.speed === 2) opts.speed = 2;
+  if (old.bright >= -1 && old.bright <= 1) opts.bright = +old.bright; if (['low', 'high'].includes(old.quality)) opts.quality = old.quality; if (['hurt', 'nums'].includes(old.bars)) opts.bars = old.bars; if (old.speed === 2) opts.speed = 2; if (Object.hasOwn(MODES, old.mode)) opts.mode = old.mode;
   for (const k of ['motion', 'hints', 'leave']) if (typeof old[k] === 'boolean') opts[k] = old[k];
 } catch { /* без сохранений */ }
 const calm = { get matches() { return opts.motion === null ? system.matches : !opts.motion; } };
@@ -365,7 +376,7 @@ function uncut() { slow = 1; view?.skip(); clearTimeout(cutTimer); document.quer
 const ART = { snow: 'snowman', dark: 'lantern', mole: 'mole', den: 'ghost', long: 'ice', first: 'cuke', open: 'spore', cab: 'cab', stove: 'log', cat: 'cat', horse: 'horse', fly: 'bee', storm: 'honey', thief: 'magpie', adj: 'adj', boss: 'yeti', yard: 'brazier', goat: 'goat', wind: 'cock', sled: 'sled', finch: 'finch', purga: 'ice', coals: 'log', kara: 'kara' };
 const PLACE = { first: [40, 30], open: [57, 31], dark: [8, 42], cab: [56, 20], stove: [23.7, 31], cat: [27, 14], horse: [46, 62], mole: [62, 72], snow: [72, 62], fly: [64, 26], storm: [75, 40], thief: [44, 16], den: [30, 66], adj: [23.7, 24], boss: [81, 27], long: [79, 12],
   yard: [72, 34], goat: [57, 40], wind: [88, 20], sled: [84, 66], finch: [55, 14], purga: [96, 34], coals: [23.7, 38], kara: [78, 14] }; // какой угол погреба виден на полке, в процентах
-const caps = m => `<em class="caps" role="img" aria-label="Крышек: ${[1, 2, 4].filter(b => m & b).length} из 3">${[1, 2, 4].map(b => `<u class="${m & b ? 'on' : ''}"></u>`).join('')}</em>`;
+const caps = m => `<em class="caps" role="img" aria-label="Крышек: ${[1, 2, 4].filter(b => m & b).length} из 3">${[1, 2, 4].map(b => `<u class="${m & b ? 'on' : ''}"></u>`).join('')}${m & 8 ? '<u class="cold" title="Пережита в стужу">❄</u>' : ''}</em>`;
 function show(html, look = 'slate') { dismiss(); uncut(); $('panel').hidden = false; $('panel').className = look; $('sheet').className = 'sheet ' + look; $('sheet').innerHTML = html; $('panel').scrollTop = 0; $('sheet').querySelector('.main')?.focus({ preventScroll: true }); }
 // Полка с ночами: погреб или двор
 const inWing = (i, k) => (i >= YARD) === (k === 'yard'), lids = k => { const all = CFG.levels.map((l, i) => i).filter(i => inWing(i, k)); return `${all.reduce((n, i) => n + [1, 2, 4].filter(b => mask(i) & b).length, 0)} из ${all.length * 3}`; };
@@ -377,7 +388,7 @@ function wing(k) {
 function menu() {
   mode = 'menu'; tableau(); view.reset(); cards(); choose('cuke'); const next = CFG.levels.findIndex((l, i) => !mask(i) && !l.endless), half = halted();
   show(`<h1><img src="assets/ui/logo.webp" alt="Рассол"></h1><p class="tagline">Погреб глубоко под землёй, наверху зима, и снегом выбило дверь. Отбей бочки, потом выбирайся во двор. Банки можно закатывать до короны или вскрывать врагам прямо под нос.</p>
-    <div class="own">${badge()}${larder()}${jobs()}${today()}</div>${!saved.points && save.where === 'browser' ? '<p class="risk">Уже играл раньше? <button id="safe">Верни профиль</button></p>' : ''}${saved.points > 0 && ['browser', 'file-ask', 'file-off'].includes(save.where) ? `<p class="risk">${save.where === 'browser' ? 'Профиль лежит только в этом браузере.' : 'Профиль сейчас не пишется в файл.'} <button id="safe">Сберечь его</button></p>` : ''}<div class="go">${half ? `<button class="main" id="goon">Продолжить<small>${place(half.g)}</small></button>` : `<button class="main" data-level="${Math.max(next, 0)}">Играть</button>`}<button id="works" class="gear${afford() ? ' due' : ''}" aria-label="Ремонт погреба">${HAMMER}<span>Ремонт</span></button><button id="settings" class="gear" aria-label="Настройки">${GEAR}<span>Настройки</span></button></div>
+    <div class="own">${badge()}${larder()}${jobs()}${today()}</div>${!saved.points && save.where === 'browser' ? '<p class="risk">Уже играл раньше? <button id="safe">Верни профиль</button></p>' : ''}${saved.points > 0 && ['browser', 'file-ask', 'file-off'].includes(save.where) ? `<p class="risk">${save.where === 'browser' ? 'Профиль лежит только в этом браузере.' : 'Профиль сейчас не пишется в файл.'} <button id="safe">Сберечь его</button></p>` : ''}<div class="go">${half ? `<button class="main" id="goon">Продолжить<small>${place(half.g)}</small></button>` : `<button class="main" data-level="${Math.max(next, 0)}">Играть</button>`}<button id="works" class="gear${afford() ? ' due' : ''}" aria-label="Ремонт погреба">${HAMMER}<span>Ремонт</span></button><button id="album" class="gear" aria-label="Альбом">${BOOK}<span>Альбом</span></button><button id="settings" class="gear" aria-label="Настройки">${GEAR}<span>Настройки</span></button></div>
     <div class="ways" role="tablist" aria-label="Локация">${[['cellar', 'Погреб'], ['yard', 'Двор']].map(([k, name]) => `<button role="tab" data-wing="${k}">${name}<em>${lids(k)}</em></button>`).join('')}</div><div class="nights" id="nightlist"></div>`, 'poster'); wing(half ? S.outside(half.g) : came < 0 || next === YARD ? next >= YARD : came >= YARD);
 }
 // ---------- профиль ----------
@@ -493,8 +504,8 @@ function paste() {
 function scored(q) {
   const parts = [['враги', q.foes], ['целые бочки', q.kegs], ['задание', q.task], ['ночи', q.nights]].filter(([, n]) => n).map(([name, n]) => `${name} ${num(n)}`).join(', '), up = q.now.i > q.was.i, open = up ? P.RANKS.slice(q.was.i + 1, q.now.i + 1).flatMap(r => r.faces) : [];
   const record = q.top ? (q.had ? `<strong>Новый рекорд!</strong> Прошлый был ${num(q.had)}.` : g.day ? '' : '<strong>Первый рекорд этой ночи.</strong>') : q.had ? `Рекорд ${g.day ? 'дня' : 'ночи'}: ${num(q.had)}.` : '';
-  return `<div class="scored"><p class="sum"><b id="sum">${num(q.sum)}</b> очков</p><p>${parts ? parts[0].toUpperCase() + parts.slice(1) + '. ' : ''}${record}</p>${q.day ? `<p class="streak"><strong>+${num(q.day)}</strong> за вызов дня. Дней подряд: ${saved.day.run}.</p>` : ''}
-    <ul class="orders" aria-label="Заказы">${q.list.map(o => order(o, true)).join('')}</ul>${q.recipes.length ? `<div class="pair gift">${q.recipes.map(k => row(pics[k], `Новый рецепт: ${CFG.jars[k].name}`, [ABOUT[k].up[0]])).join('')}</div>` : ''}
+  return `<div class="scored"><p class="sum"><b id="sum">${num(q.sum)}</b> очков</p><p>${parts ? parts[0].toUpperCase() + parts.slice(1) + '. ' : ''}${q.k !== 1 ? `${CFG.modes[g.mode].name}: ×${num(q.k)}. ` : ''}${record}</p>${q.day ? `<p class="streak"><strong>+${num(q.day)}</strong> за вызов дня. Дней подряд: ${saved.day.run}.</p>` : ''}
+    ${q.fresh.length ? `<div class="pair gift">${q.fresh.map(k => row(pics[k], `Новая заметка: ${(CFG.jars[k] || CFG.foes[k]).name}`, [NOTES[k], `<i class="gold">+${P.ALBUM.pay} очков</i>`])).join('')}</div>` : ''}<ul class="orders" aria-label="Заказы">${q.list.map(o => order(o, true)).join('')}</ul>${q.recipes.length ? `<div class="pair gift">${q.recipes.map(k => row(pics[k], `Новый рецепт: ${CFG.jars[k].name}`, [ABOUT[k].up[0]])).join('')}</div>` : ''}
     <div class="rank"><img src="${pics[up ? open[0] : saved.face]}" alt=""><div><b>${up ? `Новое звание: ${q.now.name}` : q.now.name}</b>${bar(up ? 0 : q.was.part)}<small>${ahead(q.now)}${open.length ? `. ${open.length > 1 ? 'Открыты портреты' : 'Открыт портрет'}: ${open.map(faceName).join(', ').toLowerCase()}` : ''}</small></div></div></div>`;
 }
 // Счётчик докручивается, полоска звания доезжает до нового места
@@ -527,7 +538,10 @@ function takeThing(k) {
 // Набор банок на бой. Прошлый выбор помнится, а пустые места добираются сами
 const poolFor = level => S.pool(level, P.known(saved, CFG));
 function deckFor(level) { const all = poolFor(level); if (all.length <= CFG.deck.slots) return all; const mine = [...saved.deck.filter(k => all.includes(k)), ...all.filter(k => !saved.deck.includes(k))].slice(0, CFG.deck.slots); return all.filter(k => mine.includes(k)); }
-const deal = (level, seed = Math.floor(Math.random() * 1e9), deck = deckFor(level)) => { g = S.create({ seed, level, kit: kitFor(level), deck, home: saved.home }); };
+const deal = (level, seed = Math.floor(Math.random() * 1e9), deck = deckFor(level)) => { g = S.create({ seed, level, kit: kitFor(level), deck, home: saved.home, mode: opts.mode }); };
+// Сложность выбирается перед боем и помнится
+const modes = () => `<div class="modes" role="group" aria-label="Сложность">${Object.entries(CFG.modes).map(([k, q]) => `<button data-mode="${k}" aria-pressed="${g.mode === k}">${q.name}</button>`).join('')}</div><p>${MODES[g.mode]}</p>`;
+function takeMode(k) { opts.mode = k; apply(); deal(g.level, g.seed, g.deck); $('mode').innerHTML = modes(); $('mode').querySelector(`[data-mode=${k}]`).focus({ preventScroll: true }); }
 // Полка с банками показывается, когда есть новые рецепты: лишние остаются дома
 function rack() {
   const all = poolFor(g.level); if (all.length === CFG.levels[g.level].jars.length) return '';
@@ -568,7 +582,7 @@ function brief(level) {
   }[lv.id] || [];
   const foe = lv.foe || (level === 0 && 'spore'), bad = foe && row(pics[foe], CFG.foes[foe].name, [FOES[foe]]);
   const goals = `<ul class="goals">${(lv.endless ? lv.goals.map(n => `Продержись ${n} ночей`) : [...GOALS, lv.task.text]).map((text, i) => `<li class="${mask(level) >> i & 1 ? 'on' : ''}"><u></u>${text}</li>`).join('')}</ul>`;
-  show(`<div class="cloth"></div><h2><small>${lv.endless ? 'Зима без конца' : nightOf(level)}${saved.best[lv.id] ? `, рекорд ${num(saved.best[lv.id])}` : ''}</small>${lv.name}</h2><div class="pair">${[jar, ...news, bad].filter(Boolean).join('')}</div>${goals}<section id="rack" class="shelf">${rack()}</section><section id="shelf" class="shelf">${shelf()}</section>${warning()}<div class="go"><button class="main" id="start">${lv.yard ? 'Во двор!' : 'В погреб!'}</button><button id="tomenu">В меню</button></div>`);
+  show(`<div class="cloth"></div><h2><small>${lv.endless ? 'Зима без конца' : nightOf(level)}${saved.best[lv.id] ? `, рекорд ${num(saved.best[lv.id])}` : ''}</small>${lv.name}</h2><div class="pair">${[jar, ...news, bad].filter(Boolean).join('')}</div>${goals}${lv.endless ? '' : `<section id="mode">${modes()}</section>`}<section id="rack" class="shelf">${rack()}</section><section id="shelf" class="shelf">${shelf()}</section>${warning()}<div class="go"><button class="main" id="start">${lv.yard ? 'Во двор!' : 'В погреб!'}</button><button id="tomenu">В меню</button></div>`);
 }
 function start() {
   wake(); drop(); pressed = hotTill = 0;
@@ -582,7 +596,7 @@ function finish() {
   if (g.status === 'play' || mode !== 'play') return; mode = 'over'; drop();
   const lv = CFG.levels[g.level]; if (lv.endless) return tally();
   const won = g.status === 'won', last = lv.id === 'boss' || lv.id === 'kara', got = S.lids(g), had = total(), q = P.add(saved, g, S); store();
-  show(`<div class="cloth"></div><h2><small>${g.day ? 'Вызов дня' : nightOf(g.level)}. ${lv.name}</small>${won ? (last && !g.day ? lv.yard ? 'Карачун отступил!' : 'Отбились! Зима отступила' : `Отбились${saved.name ? ', ' + esc(saved.name) : ''}!`) : lv.yard ? 'Двор не удержали' : 'Погреб не удержали'}</h2>${won ? '' : '<p>Все бочки разбиты. Закатывай стрелков пораньше, а банку, которую вот-вот сгрызут, вскрывай прямо под носом у врага.</p>'}
+  show(`<div class="cloth"></div><h2><small>${g.day ? 'Вызов дня' : nightOf(g.level)}. ${lv.name}</small>${won ? (last && !g.day ? lv.yard ? 'Карачун отступил!' : 'Отбились! Зима отступила' : `Отбились${saved.name ? ', ' + esc(saved.name) : ''}!`) : lv.yard ? 'Двор не удержали' : 'Погреб не удержали'}</h2>${won ? '' : `<p>Все бочки разбиты. Закатывай стрелков пораньше, а банку, которую вот-вот сгрызут, вскрывай прямо под носом у врага.${g.mode !== 'easy' && !g.day ? ' А если совсем тяжко, перед боем можно включить «Оттепель».' : ''}</p>`}
     ${won ? `<ul class="goals big">${['Ночь позади', `Бочек уцелело: ${g.barrel}\u00a0из\u00a0${CFG.barrel}`, lv.task.text].map((text, i) => `<li class="${got[i] ? 'on' : ''}" style="--n:${i}"><u></u>${text}</li>`).join('')}</ul>` : ''}
     ${scored(q)}${facts()}${gift(had)}
     <div class="go">${won && !g.day ? `<button class="main" id="next">${!last ? 'Следующая ночь' : lv.yard ? 'Долгая зима' : 'Во двор!'}</button>` : ''}<button ${won && !g.day ? '' : 'class="main"'} id="again">Ещё раз</button>${mend()}<button id="tomenu">В меню</button></div>`); roll(q);
@@ -605,6 +619,21 @@ function pause(on = mode === 'play') {
   if ((mode !== 'play' && mode !== 'pause') || g.status !== 'play') return; back = null;
   mode = on ? 'pause' : 'play'; $('pause').setAttribute('aria-pressed', on); $('panel').hidden = !on;
   if (on) show(`<div class="cloth"></div><h2>Передышка</h2><p>Все замерли, печка греет, банки дозреют потом.</p>${owned() ? `<ul class="owned">${owned()}</ul>` : ''}<div class="go"><button class="main" id="resume">Продолжить</button><button id="settings">Настройки</button><button id="tomenu">В меню</button></div>`);
+}
+
+// ---------- альбом ----------
+const BOOK = '<svg viewBox="0 0 22 22" aria-hidden="true"><path fill-rule="evenodd" d="M3 3.500C3 2.700 3.700 2 4.500 2H17a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4.500C3.700 20 3 19.300 3 18.500zM6 5v12h2V5zM10.500 6h5.500v3.500h-5.500z"/></svg>';
+const PAGES = { foes: 'Гости', jars: 'Банки' }, knownTo = k => (CFG.jars[k] ? poolFor(CFG.levels.length - 1).includes(k) : P.met(saved, k, CFG)), notedAll = () => [...Object.keys(CFG.foes), ...Object.keys(CFG.jars)].filter(k => P.noted(saved, k, CFG)).length;
+function album(page = 'foes') {
+  const all = Object.keys(CFG[page]), first = all.find(k => knownTo(k) && !P.noted(saved, k, CFG)) || all.find(knownTo) || all[0];
+  show(`<div class="cloth"></div><h2><small>Заметок: ${notedAll()} из ${Object.keys(NOTES).length}</small>Бабушкин альбом</h2><div class="ways flat" role="tablist" aria-label="Страница">${Object.entries(PAGES).map(([k, name]) => `<button role="tab" data-page="${k}" aria-selected="${k === page}">${name}</button>`).join('')}</div>
+    <section id="note" aria-live="polite"></section><div class="album">${all.map(k => { const on = knownTo(k), n = P.count(saved, k, CFG), need = P.need(k, CFG); return `<button data-note="${k}" class="${on ? (n >= need ? 'noted' : '') : 'shut'}" aria-label="${on ? CFG[page][k].name : 'Пока не знакомы'}"><img src="${pics[k]}" alt="">${bar(Math.min(1, n / need))}</button>`; }).join('')}</div><div class="go"><button class="main" id="tomenu">В меню</button></div>`); note(first);
+}
+function note(k) {
+  const jar = CFG.jars[k], q = jar || CFG.foes[k], on = knownTo(k), n = P.count(saved, k, CFG), need = P.need(k, CFG), weak = !jar && q.weak && CFG.jars[q.weak];
+  for (const b of $('sheet').querySelectorAll('[data-note]')) b.setAttribute('aria-pressed', b.dataset.note === k);
+  $('note').className = on ? '' : 'shut'; $('note').innerHTML = `<img src="${pics[k]}" alt=""><div><h3>${on ? q.name : 'Пока не знакомы'}</h3>${on ? `<p>${jar ? ABOUT[k].up[0] + ' <strong>Вскрыть:</strong> ' + ABOUT[k].open : FOES[k]}</p><p class="data">${jar ? `Стоит ${q.cost}. Поставлено: ${num(n)}.` : `Здоровье ${num(q.hp)}${q.armor ? `, доспех ${num(q.armor)}` : ''}. ${weak ? `Нужна банка «${weak.name}». ` : ''}Побито: ${num(n)}.`}</p>` : `<p>${jar ? 'Рецепт ещё не открыт: выполняй заказы.' : 'Встретишь в одной из ночей, тогда и познакомитесь.'}</p>`}
+    ${n >= need ? `<blockquote>${NOTES[k]}</blockquote>` : on ? `<p class="fine">${jar ? 'Поставь' : 'Побей'} ещё ${num(need - n)}, и бабушка впишет сюда заметку. За неё дают ${P.ALBUM.pay} очков.</p>` : ''}</div>`;
 }
 
 // ---------- ремонт погреба ----------
@@ -688,7 +717,7 @@ function unwipe() { const old = former(); if (!old) return; old.era = saved.era;
 
 $('sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.wing) wing(b.dataset.wing); else if (b.dataset.build) construct(b.dataset.build); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.jar) takeJar(b.dataset.jar); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ settings, done, reset, wipeask: () => wiping(true), nowipe: () => wiping(), wipeout, unwipe, start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), safe, fileup, filenew: () => toFile(save.create), fileopen: () => toFile(save.open), fileallow: () => toFile(save.allow), filedown: () => save.download(), tomenu: leave, goon: () => goon(), works, unbuild, next: () => brief(g.level === levelOf('boss') ? YARD : g.level === levelOf('kara') ? levelOf('long') : g.level + 1), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
+  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.wing) wing(b.dataset.wing); else if (b.dataset.mode) takeMode(b.dataset.mode); else if (b.dataset.page) album(b.dataset.page); else if (b.dataset.note) { note(b.dataset.note); $('note').scrollIntoView({ block: 'nearest' }); } else if (b.dataset.build) construct(b.dataset.build); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.jar) takeJar(b.dataset.jar); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ settings, done, reset, wipeask: () => wiping(true), nowipe: () => wiping(), wipeout, unwipe, start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), safe, fileup, filenew: () => toFile(save.create), fileopen: () => toFile(save.open), fileallow: () => toFile(save.allow), filedown: () => save.download(), tomenu: leave, goon: () => goon(), works, album: () => album(), unbuild, next: () => brief(g.level === levelOf('boss') ? YARD : g.level === levelOf('kara') ? levelOf('long') : g.level + 1), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
 });
 for (const type of ['pointerover', 'focusin']) $('sheet').addEventListener(type, e => { const k = e.target.closest('button')?.dataset.thing; if (k && (type === 'focusin' || e.pointerType === 'mouse')) $('thing').innerHTML = thingText(g.kit, k); const j = e.target.closest('button')?.dataset.jar; if (j && (type === 'focusin' || e.pointerType === 'mouse')) $('jartext').innerHTML = rackText(j); });
 $('sheet').addEventListener('input', e => { if (e.target.id === 'name') { saved.name = P.tidy(e.target.value); store(); } });
