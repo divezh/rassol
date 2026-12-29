@@ -76,10 +76,10 @@ const mask = i => saved.lids[CFG.levels[i].id] || 0, levelOf = id => CFG.levels.
 const total = () => CFG.levels.reduce((n, l, i) => n + [1, 2, 4].filter(b => mask(i) & b).length, 0), opened = k => total() >= CFG.shelf.things[k].at;
 const num = n => n.toLocaleString('ru-RU'), esc = text => text.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 // Настройки игрока. Пока он не решил сам, тряска и мерцание зависят от настроек системы
-const system = matchMedia('(prefers-reduced-motion: reduce)'), DEFAULTS = { bright: 0, quality: 'auto', motion: null, hints: true, leave: true, speed: 1 }, opts = { ...DEFAULTS };
+const system = matchMedia('(prefers-reduced-motion: reduce)'), DEFAULTS = { bright: 0, quality: 'auto', bars: 'all', motion: null, hints: true, leave: true, speed: 1 }, opts = { ...DEFAULTS };
 try {
   const old = JSON.parse(localStorage.getItem('rassol-settings')) || {};
-  if (old.bright >= -1 && old.bright <= 1) opts.bright = +old.bright; if (['low', 'high'].includes(old.quality)) opts.quality = old.quality; if (old.speed === 2) opts.speed = 2;
+  if (old.bright >= -1 && old.bright <= 1) opts.bright = +old.bright; if (['low', 'high'].includes(old.quality)) opts.quality = old.quality; if (['hurt', 'nums'].includes(old.bars)) opts.bars = old.bars; if (old.speed === 2) opts.speed = 2;
   for (const k of ['motion', 'hints', 'leave']) if (typeof old[k] === 'boolean') opts[k] = old[k];
 } catch { /* без сохранений */ }
 const calm = { get matches() { return opts.motion === null ? system.matches : !opts.motion; } };
@@ -229,7 +229,7 @@ function react(e) {
   if (e.type === 'paw' && e.how === 'ouch') once('ouch', 'Кот укололся и убежал греться. На ежа нужен хрен.', 4500);
   if (e.type === 'home' && e.n) fly(e.r, Math.min(8.2, e.x), `Сбил: ${e.n}`);
   if (e.type === 'broom') toast('Метла вымела весь ряд!', 'big', 2600);
-  if (e.type === 'burst' && !hinted.burst) { hinted.burst = 1; tip('Плесень испортила банку, и она лопнула. Закатай или вскрой такую, пока красная дуга не замкнулась.', 6000); }
+  if (e.type === 'burst' && !hinted.burst) { hinted.burst = 1; tip('Плесень испортила банку, и она лопнула. Закатай или вскрой такую, пока таймер над ней не дошёл до нуля.', 6000); }
   if (e.type === 'clang') once('horse', NEED.horse, 5000);
   if (e.type === 'rush') once('rush', 'Мерзляк разбежался! Удар держит капуста, а на рассоле он поскользнётся.', 4500);
   if (e.type === 'bump' && e.how !== 'smash') fly(e.r, e.x, e.how === 'cab' ? 'Бамс!' : 'Поскользнулся!');
@@ -524,7 +524,7 @@ function brief(level) {
   const news = { // что нового, кроме банки и врага
     first: [row(pics.cuke2, 'Кольцо под банкой', ['<i class="blue">Синее</i>: дозревает. <i class="gold">Жёлтое</i>: готова, нажми на банку. Закатай её: станет сильнее, а хлопок крышкой отбросит врагов рядом. Или вскрой и облей врагов рассолом.'])],
     open: [row(pics.salt, 'Засол', ['Вскрытая банка оставляет на полу лужу рассола. Враги в ней вязнут, а кто в ней погиб, отдаёт соль и приносит вдвое больше очков. Засоли нескольких подряд, и множитель дорастёт до ×5.', 'Молодую банку вскрывать в убыток, прокачанную с прибылью.']),
-      row(pics.mold, 'Плесень', ['Вырастает там, где упал враг, и заражает банки рядом. Замкнётся <i class="red">красная дуга</i>, и банка лопнет. Рассол смывает плесень и не даёт ей расти.'])],
+      row(pics.mold, 'Плесень', ['Вырастает там, где упал враг, и заражает банки рядом. <i class="red">Таймер на банке</i> покажет, через сколько секунд она лопнет. Рассол смывает плесень и не даёт ей расти.'])],
     dark: [row(pics.lantern, 'Фонарь', [LAMP, 'Банки бьют только по тем, кого видно. Без фонаря светло лишь у печи да у самой двери, а в темноте блестят одни глаза.', ...(matchMedia('(hover:hover)').matches ? ['Мышью фонарь можно просто утащить, а правая кнопка вешает его в пустую клетку.'] : [])])],
     den: [row(pics.lantern, 'Что ещё светит', ['Сбитень и свежая лужа рассола освещают клетки вокруг, а полено в печи освещает весь погреб. Хрен бьёт на ощупь, ему свет не нужен.', 'Сквозняк задувает фонарь, если пролетит прямо под ним. Метель тоже.'])],
     boss: [row(pics.lantern, 'Свет погаснет', ['Йети рявкнет так, что останется один фонарь. Держи его там, где твои лучшие стрелки.'])],
@@ -588,7 +588,7 @@ function settings() {
   show(`<div class="clap"></div><h2>Настройки</h2><div class="opts">
     <section><h3>Звук</h3>${flip('sound', 'Включён', 'Музыка и эффекты сразу', !mute)}${slide('data-loud="music"', 'Музыка', loud.music, 0, 100)}${slide('data-loud="sfx"', 'Эффекты', loud.sfx, 0, 100)}</section>
     <section><h3>Картинка</h3>${slide('data-opt="bright"', 'Яркость', opts.bright, -100, 100).replace(/<output>.*?<\/output>/, `<output>${bright(opts.bright)}</output>`)}${pickOne('quality', 'Качество', 'Тормозит? Ставь «Экономное»', [['low', 'Экономное'], ['auto', 'Авто'], ['high', 'Высокое']])}${flip('motion', 'Тряска и мерцание', 'Удары, пламя, наезды камеры', !calm.matches)}${document.fullscreenEnabled ? flip('full', 'Весь экран', 'Выйти можно и по Esc', !!document.fullscreenElement) : ''}</section>
-    <section><h3>Игра</h3>${pickOne('speed', 'Скорость боя', 'Запомнится на все сцены', [[1, '×1'], [2, '×2']])}${flip('hints', 'Подсказки', 'Советы при первой встрече', opts.hints)}${flip('leave', 'Пауза при уходе', 'Когда переключаешь вкладку', opts.leave)}</section>
+    <section><h3>Игра</h3>${pickOne('bars', 'Полоски здоровья', 'У банок и врагов', [['hurt', 'При уроне'], ['all', 'Всегда'], ['nums', 'С числами']])}${pickOne('speed', 'Скорость боя', 'Запомнится на все сцены', [[1, '×1'], [2, '×2']])}${flip('hints', 'Подсказки', 'Советы при первой встрече', opts.hints)}${flip('leave', 'Пауза при уходе', 'Когда переключаешь вкладку', opts.leave)}</section>
     <section class="hot"><h3>Клавиши</h3><dl>${HOTKEYS.map(([k, t]) => `<div><dt>${k}</dt><dd>${t}</dd></div>`).join('')}</dl></section>
     ${back === 'menu' ? `<section><h3>Профиль</h3><div class="pairbtn"><button id="safe">Где он хранится</button></div><div id="wipe">${wiper()}</div></section>` : ''}</div>
     <div class="go"><button class="main" id="done">${back === 'play' ? 'В бой' : 'Готово'}</button><button id="reset">Сбросить</button></div>`);
@@ -599,7 +599,7 @@ function tuned(e) {
   const k = e.dataset.opt; if (!k) return;
   if (k === 'sound') { mute = !e.checked; return level(); }
   if (k === 'full') { (e.checked ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => { e.checked = !!document.fullscreenElement; }); return; }
-  opts[k] = k === 'bright' ? e.value / 100 : k === 'speed' ? +e.value : k === 'quality' ? e.value : e.checked;
+  opts[k] = k === 'bright' ? e.value / 100 : k === 'speed' ? +e.value : k === 'quality' || k === 'bars' ? e.value : e.checked;
   if (k === 'bright') e.nextElementSibling.textContent = bright(opts.bright); apply();
 }
 document.addEventListener('fullscreenchange', () => { const e = $('sheet').querySelector('[data-opt=full]'); if (e) e.checked = !!document.fullscreenElement; });
@@ -677,7 +677,7 @@ function frame(now) {
 
 // Сцена для меню: бой уже идёт
 function tableau() {
-  g = S.create({ seed: 7, level: levelOf('boss') }); g.salt = 0; g.lamp = { r: 2, c: 4, tr: 2, tc: 4, out: 0 };
+  g = S.create({ seed: 7, level: levelOf('boss') }); g.tableau = true; g.salt = 0; g.lamp = { r: 2, c: 4, tr: 2, tc: 4, out: 0 };
   [['cuke', 0, 1, 40, 2], ['cuke', 1, 1, 10, 1], ['cuke', 2, 1, 60, 3], ['cuke', 3, 1, 90, 1], ['cuke', 4, 1, 30, 2], ['dill', 1, 0, 50, 1], ['dill', 3, 0, 40, 2], ['honey', 2, 3, 40, 2], ['horse', 0, 4, 45, 1], ['horse', 3, 4, 30, 3], ['cab', 1, 5, 50, 3], ['cab', 4, 5, 30, 1], ['adj', 2, 5, 50, 2]]
     .forEach(([kind, r, c, age, lv], i) => { g.jars[S.idx(r, c)] = { id: 900 + i, kind, lv, age, rot: 0, hp: CFG.jars[kind].tiers[lv - 1].hp, cd: 1, hurt: 0, ice: 0 }; });
   [[0, 7], [4, 7]].forEach(([r, c]) => { g.mold[S.idx(r, c)] = { age: 8 }; });

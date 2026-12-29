@@ -316,6 +316,13 @@
   const stage = jar => (jar.rot > 0.02 ? 'over' : ripe(jar) ? 'ripe' : 'fresh');
 
   // Сколько секунд ждать до зрелости
+  // Какую долю порчи банка набирает за секунду: только пока на соседней клетке есть плесень
+  function spoils(g, r, c) {
+    const dirty = [[0, 1], [1, 0], [0, -1], [-1, 0]].some(([a, b]) => inside(r + a, c + b) && g.mold[idx(r + a, c + b)]);
+    return dirty ? CFG.rot.guard[g.jars[idx(r, c)].lv - 1] / CFG.rot.time / (has(g, 'garlic') || { slow: 1 }).slow : 0;
+  }
+  // Секунд до взрыва, или Infinity, если банке ничего не грозит
+  function fuse(g, r, c) { const n = spoils(g, r, c); return n ? (1 - g.jars[idx(r, c)].rot) / n : Infinity; }
   function wait(g, r, c) { const jar = g.jars[idx(r, c)]; return Math.max(0, CFG.ripen[jar.lv - 1] - jar.age) / pace(g, r, c); }
   // Как быстро банка зреет на этой клетке
   const pace = (g, r, c) => CFG.zones[zoneOf(c)] * (warmed(g, r, c) ? CFG.warm : 1) * (g.heat > 0 ? CFG.stove.ripen : 1) * (1 + trick(g, 'warm'));
@@ -507,14 +514,14 @@
         g.jars[i] = null; if (jar.flat) { g.stats.crushed++; emit(g, 'crushed', { r, c }); } else { g.stats.eaten++; addMold(g, r, c); emit(g, 'eaten', { r, c }); }
         continue;
       }
-      const dirty = [[0, 1], [1, 0], [0, -1], [-1, 0]].some(([a, b]) => inside(r + a, c + b) && g.mold[idx(r + a, c + b)]);
+      const rotting = spoils(g, r, c);
       const warm = warmed(g, r, c);
       jar.hurt = Math.max(0, jar.hurt - dt);
       if (g.storm > 0 && c >= coldFrom(g) && !warm) freeze(g, jar, 0.3);
       if (jar.ice > 0) { jar.ice = warm ? 0 : Math.max(0, jar.ice - dt); if (jar.ice > 0) continue; }
       jar.age += dt * pace(g, r, c);
       // сама по себе банка не взрывается: её портит плесень на соседней клетке
-      jar.rot = dirty ? jar.rot + dt / CFG.rot.time * CFG.rot.guard[jar.lv - 1] / (has(g, 'garlic') || { slow: 1 }).slow : Math.max(0, jar.rot - dt / CFG.rot.heal);
+      jar.rot = rotting ? jar.rot + dt * rotting : Math.max(0, jar.rot - dt / CFG.rot.heal);
       if (jar.rot >= 1) {
         g.jars[i] = null; g.stats.burst++;
         area(g, r, c, CFG.burst.damage, 0); addMold(g, r, c); emit(g, 'burst', { r, c });
@@ -814,7 +821,7 @@
     return { ...q, sum: q.foes + q.kegs + q.task + q.nights };
   }
 
-  const api = { recipes, pool, daily, draw, take, trick, plan, full, ROWS, LEFT, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, melts, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx, rowOf, colOf };
+  const api = { fuse, recipes, pool, daily, draw, take, trick, plan, full, ROWS, LEFT, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, melts, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx, rowOf, colOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Rassol = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -144,7 +144,11 @@ function shapesTexture() {
   q.fillStyle = gold; q.beginPath(); for (let i = 0; i <= 96; i++) { const a = i / 96 * 6.2832, r = 53 + Math.cos(a * 14) * 3.4; q.lineTo(68 + Math.cos(a) * r, 328 + Math.sin(a) * r); } q.fill();
   q.strokeStyle = 'rgba(90,40,8,.55)'; q.lineWidth = 3; q.beginPath(); q.arc(68, 328, 42, 0, 7); q.stroke();
   q.strokeStyle = '#4a2206'; q.lineWidth = 13; q.lineCap = q.lineJoin = 'round'; q.beginPath(); q.moveTo(46, 326); q.lineTo(68, 304); q.lineTo(90, 326); q.moveTo(68, 308); q.lineTo(68, 354); q.stroke();
-  return { canvas: c, map: { soft: [0, 0, 128, 128], band: [8, 128, 112, 64], tile: [132, 4, 120, 120], disc: [260, 4, 120, 120], shard: [392, 4, 112, 120], pill: [4, 204, 248, 56], solid: [310, 50, 20, 20], ray: [140, 268, 120, 240], badge: [8, 268, 120, 120] } };
+  // цифры для таймера и полосок, сердечко и череп. Тёмный контур запечён, цвет задаётся при рисовании
+  q.font = '900 50px "Arial Rounded MT Bold", "Trebuchet MS", Arial, sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.lineJoin = 'round'; q.strokeStyle = '#120a0c'; q.fillStyle = '#fff'; const digits = {};
+  for (let i = 0; i < 10; i++) { const x = 270 + i % 5 * 48, y = 268 + (i > 4 ? 64 : 0); q.lineWidth = 11; q.strokeText(i, x + 24, y + 34); q.fillText(i, x + 24, y + 34); digits['n' + i] = [x, y, 48, 64]; }
+  const heart = new Path2D('M302 456C262 428 272 402 288 402C296 402 301 408 302 413C303 408 308 402 316 402C332 402 342 428 302 456Z'); q.lineWidth = 9; q.stroke(heart); q.fill(heart);
+  return { canvas: c, map: { ...digits, heart: [266, 396, 72, 66], soft: [0, 0, 128, 128], band: [8, 128, 112, 64], tile: [132, 4, 120, 120], disc: [260, 4, 120, 120], shard: [392, 4, 112, 120], pill: [4, 204, 248, 56], solid: [310, 50, 20, 20], ray: [140, 268, 120, 240], badge: [8, 268, 120, 120] } };
 }
 
 export async function createView(canvas, onProgress, calm = matchMedia('(prefers-reduced-motion: reduce)')) {
@@ -255,7 +259,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
   const unit = kind => TALL[kind] / pose(kind, 'idle').body;  // точек декорации на точку атласа
 
   // ---------- камера ----------
-  let W = 1, H = 1, K = 1, ox = 0, oy = 0, tall = 1, big = 1, sharp = 2, lag = 0, quality = 'auto', bright = 0, t = 0, beat = 0, shake = 0, gust = 0, flare = 1, heat = 0, night = 0, moon = 1, candle = 1, inset = [0, 0, 0]; const jolt = [0, 0], lens = { x: 0, y: 0, z: 1 };
+  let W = 1, H = 1, K = 1, ox = 0, oy = 0, tall = 1, big = 1, sharp = 2, lag = 0, quality = 'auto', bright = 0, bars = 'all', t = 0, beat = 0, shake = 0, gust = 0, flare = 1, heat = 0, night = 0, moon = 1, candle = 1, inset = [0, 0, 0]; const jolt = [0, 0], lens = { x: 0, y: 0, z: 1 };
   const sy = y => (y < SKIRT ? y : SKIRT + (y - SKIRT) * tall) * K + oy;
   // Точка пола: глубина d в рядах, c в клетках, z высота в клетках
   function spot(d, c, z = 0) { const k = near(d); return [(MID + (c - COLS / 2) * CELL * k) * K + ox, sy(HORIZON + (BOTTOM - HORIZON) * k) - z * CELL * k * K * big, k * K]; }
@@ -446,17 +450,38 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
       const px = x + dx * k, py = y - z * CELL * k * big;
       puppet(f, px, py, s * sx, s * sk, o); if (face) puppet(face, px, py, s * sx, s * sk, o);
       if (ice) { const h = frames.ice, m = TALL.ice / h.body * k * big * (j.kind === 'horse' || j.kind === 'dill' ? 1.12 : 1) * GROW[lv]; puppet(h, x, y + 7 * k, m, m, { alpha: 0.56, left: l, right: e }); }
-      const full = S.full(g, j); if (j.hp / full < 0.98) meter(x, y + 13 * k, 62 * k * big, j.hp / full, [0.5, 0.86, 0.3]);
+      meter('j' + j.id, x, y - 9 * k * big, 74 * k * big, j.hp, S.full(g, j), 0);
       if (!S.canRaise(g, r, c)) { const [bx, by] = spot(r + 0.93, c + 0.88), m = 25 * k * Math.max(1, big * 0.9) * (1 + Math.sin(t * 4 + c) * 0.08); shape('soft', bx, by, m * 2.4, m * 2.4, [1, 0.72, 0.2], 0.55, { add: 1 }); shape('badge', bx, by, m, m, WHITE, 1); }
     });
+    if (wild) over(() => fuse(x + 34 * k * big, y - Math.min(f.body * s, 96 * k * big) * 0.9, 21 * k * big, 1 - q, S.fuse(g, r, c), ice));
     if (wild && Math.random() < 0.09) spray('smoke', d, c + 0.5, 0.95, 1, { v: 0.2, up: 0.9, g: -0.5, s0: 0.12, s1: 0.2, grow: 1.6, life: 0.9, alpha: 0.6 });
     if (j.kind === 'honey' && !ice) { if (Math.random() < 0.05) spray('smoke', d - 0.05, c + 0.5, 0.9, 1, { v: 0.1, up: 0.7, g: -0.3, s0: 0.1, s1: 0.18, grow: 1.8, life: 1.6, alpha: 0.32 }); lamps.push({ d, c: c + 0.5, r: 1.1 + j.lv * 0.22, p: (0.06 + j.lv * 0.08) * flare, col: [1, 0.55, 0.18] }); if (j.lv === 3 && Math.random() < 0.5) flame(d, c + 0.5, 1.05, 1); }
     if (j.kind === 'adj' && !ice && j.lv > 1) { lamps.push({ d, c: c + 0.5, r: 1.5, p: 0.2 * flare, col: [1, 0.34, 0.1] }); if (Math.random() < 0.4) flame(d + rand(-0.4, 0.2), c + 0.5 + rand(-0.9, 0.9), 0.05, 1); }
   }
   const flame = (d, c, z, n) => spray('#soft', d, c, z, n, { v: 0.25, up: 1.5, g: -1, s0: 0.16, s1: 0.34, grow: -0.6, life: 0.45, add: 1, alpha: 0.75, cols: [[1, 0.5, 0.12], [1, 0.72, 0.24], [1, 0.32, 0.08]] });
-  function meter(x, y, w, part, col) {
-    shape('pill', x, y, w + 6, 11, [0.07, 0.04, 0.06], 0.85); const f = frames['#pill'], v = Math.max(0.06, part) * w;
-    put(f, x - w / 2 + v / 2, y, v / f.w, 6 / f.h, { left: col });
+  // Здоровье: у банок зелёное, потом жёлтое и красное, у врагов красное. Снятая часть секунду белеет, а потом догоняет
+  const worn = new Map(), LIFE = [[0.42, 0.95, 0.32], [1, 0.76, 0.16], [1, 0.26, 0.16]], HARM = [1, 0.3, 0.2], INK = [0.05, 0.03, 0.05];
+  function meter(id, x, y, w, hp, full, foe) {
+    const part = clamp(hp / full, 0, 1), was = worn.get(id) || { v: part, t: 0 }; was.v = was.v > part ? Math.max(part, was.v - (t - was.t) * 0.55) : part; was.t = t; worn.set(id, was);
+    if (calmly || (bars === 'hurt' && part > 0.98)) return;
+    over(() => {
+      const m = Math.min(w / 66, 1.5), h = 17 * m, low = !foe && part < 0.3, col = foe ? HARM : LIFE[part > 0.6 ? 0 : part > 0.3 ? 1 : 2], beatUp = low ? 1 + Math.sin(t * 9) * 0.12 : 1, x0 = x - w / 2, fill = (v, c, a = 1) => { if (v > 0) shape('solid', x0 + v * w / 2, y, v * w, h * 0.62, c, a); };
+      shape('solid', x, y, w + 5 * m, h + 1.5 * m, INK, 0.92); fill(1, [0.26, 0.17, 0.17]); fill(was.v, [1, 0.94, 0.8]); fill(part, col.map(v => v * (low ? 0.85 + Math.sin(t * 9) * 0.25 : 1)));
+      if (part > 0) shape('solid', x0 + part * w / 2, y - h * 0.18, part * w, h * 0.16, [1, 1, 1], 0.38);
+      const n = bars === 'nums' ? 0 : clamp(Math.round(full / 50), 2, foe && w > 150 ? 10 : 5); for (let i = 1; i < n; i++) shape('solid', x0 + w * i / n, y, 1.4 * m, h * 0.62, INK, 0.75);
+      if (!foe) shape('heart', x0 - 3 * m, y - m, 26 * m * beatUp, 24 * m * beatUp, col, 1);
+      if (bars === 'nums') number(Math.ceil(hp), x + (foe ? 0 : 4 * m), y, h * 1.3, WHITE);
+    });
+  }
+  function number(n, x, y, h, col) { const s = String(n), step = h * 0.46; [...s].forEach((c, i) => shape('n' + c, x + (i - (s.length - 1) / 2) * step, y, h * 0.75, h, col, 1)); }
+  // Таймер взрыва над банкой: круг убывает, в середине секунды. Под конец он растёт и мигает
+  function fuse(x, y, r, left, sec, ice) {
+    const safe = sec === Infinity, soon = !safe && sec < 6, beatUp = soon ? 1.18 + Math.sin(t * 13) * 0.1 : 1, col = safe ? LIFE[0] : ice ? [0.55, 0.82, 1] : sec < 10 ? [1, 0.6, 0.4] : LIFE[1]; r *= beatUp;
+    if (!safe) shape('soft', x, y, r * 4.4, r * 4.4, col, soon ? 0.55 + Math.sin(t * 13) * 0.25 : 0.25, { add: 1 });
+    shape('disc', x, y, r * 2.4, r * 2.4, INK, 0.94); if (!safe && sec < 10 && !ice) shape('disc', x, y, r * 2.2, r * 2.2, soon ? [0.85 + Math.sin(t * 13) * 0.15, 0.12, 0.08] : [0.5, 0.08, 0.06], 1);
+    const uv = frames['#solid'].uv, a = r * 0.8, b = r * 1.04, n = Math.max(1, Math.ceil(28 * left)), at = i => { const q = -i / n * left * 6.2832, co = Math.sin(q), si = -Math.cos(q); return [x + co * a, y + si * a, x + co * b, y + si * b]; };
+    for (let i = 0; i < n; i++) { const p = at(i), q = at(i + 1); quad([p[2], p[3], q[2], q[3], p[0], p[1], q[0], q[1]], uv, col, col, 1, 2); }
+    if (safe) shape('heart', x, y, r * 1.1, r, col, 1); else number(Math.ceil(sec), x, y, r * 1.45, WHITE);
   }
 
   const dugAt = new Map();                               // когда появилась нора в этой клетке
@@ -497,7 +522,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
         const a = t * 5 + i * 1.571, sx = px + (lie * cur.body * 0.86 * kx) + Math.cos(a) * 32 * k * big, sy = py - mix(cur.body * ky + 6 * k, 62 * k * big, lie) + Math.sin(a) * 9 * k * big, m = (Math.sin(a) > 0 ? 21 : 15) * k * big;
         shape('soft', sx, sy, m * 1.7, m * 1.7, [1, 0.72, 0.2], 0.4, { add: 1 }); shape('shard', sx, sy, m, m, [1, 0.9, 0.5], 1, { rot: a * 2 });
       }
-      const hp = f.hp / (f.max || CFG.foes[f.kind].hp); if (hp < 0.99 && w.eye < 0.5) meter(x, y - (cur.body * s + (bob + hop) * CELL * k * big) - 9 * k, (boss ? 190 : 58) * k * big, hp, [0.95, 0.3, 0.2]);
+      if (w.eye < 0.5 && up >= 1) meter('f' + f.id, x, y - (cur.body * s + (bob + hop) * CELL * k * big) - 11 * k * big, (boss ? 220 : 66) * k * big, f.hp, f.max || CFG.foes[f.kind].hp, 1);
     });
     if (snow && wilt > 0) { // с него течёт, и под ним собирается лужа талой воды
       later(d - 50, () => { const m = (70 + 90 * wilt) * k * big; shape('disc', x, y, m, m * 0.34 * tall, [0.5, 0.62, 0.76], 0.5 * Math.min(1, wilt * 3)); shape('soft', x - m * 0.12, y - m * 0.04, m * 0.6, m * 0.13, [0.9, 0.96, 1], 0.4 * Math.min(1, wilt * 3), { add: 1 }); });
@@ -544,7 +569,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
       const [l, e] = light(d, c), way = f.away ? -1 : 1, o = { left: way > 0 ? l : e, right: way > 0 ? e : l, rot: sit ? -0.05 - peck * 0.2 : (f.away ? -0.12 : -0.35 * high) + Math.sin(t * 6) * 0.03, flash: hit ? 0.42 : 0, turn: Math.sin(t * 3) * 0.6 };
       if (f.loot) { const h = frames[LOOT[f.loot.lv]], m = (f.loot.lv === 1 ? 44 : 62) / h.w * k * big; if (f.loot.lv > 1) shape('soft', x + 46 * k, y + 2 * k, 110 * k, 90 * k, [1, 0.75, 0.25], 0.5, { add: 1 }); put({ ...h, ax: h.w / 2, ay: h.h / 2 }, x + 46 * k * big, y + 4 * k, m, m, { rot: 0.3 + Math.sin(t * 9) * 0.12, left: l, right: e }); }
       if (sit) puppet(cur, x, y, s, s, o); else bird(cur, x, y, s * way, s, flap, o);
-      const hp = f.hp / (f.max || CFG.foes.magpie.hp); if (hp < 0.99) meter(x, y - (sit ? cur.body : cur.h / 2) * s - 9 * k, 58 * k * big, hp, [0.95, 0.3, 0.2]);
+      meter('f' + f.id, x, y - (sit ? cur.body : cur.h / 2) * s - 11 * k * big, 66 * k * big, f.hp, f.max || CFG.foes.magpie.hp, 1);
     });
     if (sit && Math.random() < 0.12) spray('#shard', d + 0.1, f.x, w.z, 2, { v: 1.2, up: 1.6, s0: 0.03, s1: 0.06, life: 0.4, add: 1, cols: [[1, 0.85, 0.4]] });
   }
@@ -698,6 +723,8 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
 
   // ---------- кадр ----------
   const draws = [], shades = [], later = (d, fn) => draws.push([d, fn]);
+  let calmly = false; // живая заставка в меню: без полосок
+  const tops = [], over = fn => tops.push(fn); // таймеры и полоски: поверх всех кукол
   const flashes = [];                                    // короткие вспышки: взрыв, вскрытие, закатка
   const flash = (d, c, r, p, col, len = 0.4) => flashes.push({ d, c, r, p, col, len, t: 0 });
   // Киносъёмка: камера смотрит на точку экрана и возвращается к общему плану
@@ -713,11 +740,11 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     heat += ((g.heat > 0 ? 1 : 0) - heat) * Math.min(1, dt * (g.heat > 0 ? 5 : 1.4)); if (heat < 0.004) heat = 0;
     flare = calm.matches ? 1 : 0.92 + Math.sin(t * 9.1) * 0.05 + Math.sin(t * 23.7) * 0.03 + (noise(Math.floor(t * 11)) - 0.5) * 0.1; flare *= 1 + heat * 0.7;
     if (shake > 0.2 && !calm.matches) { jolt[0] = rand(-shake, shake); jolt[1] = rand(-shake, shake); shake *= Math.exp(-dt * 9); } else shake = jolt[0] = jolt[1] = 0;
-    hint.t = Math.max(0, hint.t - dt); follow(g, dt); camera(dt); lamps.length = 0;
+    calmly = !!g.tableau; hint.t = Math.max(0, hint.t - dt); follow(g, dt); camera(dt); lamps.length = 0;
     for (let i = flashes.length - 1; i >= 0; i--) { const q = flashes[i]; if ((q.t += dt) >= q.len) flashes.splice(i, 1); else lamps.push({ ...q, p: q.p * (1 - q.t / q.len) }); }
     for (const q of g.shots) if (q.fire) lamps.push({ d: q.row + FEET, c: q.x, r: 0.9, p: 0.5, col: [1, 0.5, 0.14] });
     moon = (calm.matches ? 1 : 0.86 + 0.14 * Math.sin(t * 0.21) * Math.sin(t * 0.083 + 1)) * (1 - gust * 0.45); candle = calm.matches ? 1 : 0.9 + Math.sin(t * 5.7) * 0.05 + (noise(Math.floor(t * 8)) - 0.5) * 0.12;
-    draws.length = shades.length = posts.length = glowing.length = 0; drawLantern(g, dt);
+    draws.length = tops.length = shades.length = posts.length = glowing.length = 0; drawLantern(g, dt);
     g.kegs.forEach((ok, r) => { if (ok) posts.push({ d: r + FEET, c: KEG }); }); g.jars.forEach((j, i) => { if (j) posts.push({ d: rowOf(i) + FEET, c: colOf(i) + 0.5 }); });
     g.kegs.forEach((ok, r) => {
       if (!ok) return; const f = frames.barrel, d = r + FEET, u = TALL.barrel / f.body, scare = g.foes.some(q => q.row === r && q.x < 0.8) ? jitter(r + 1, 5) * 0.05 : 0;
@@ -738,7 +765,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     else if (hover && pick && !chosen && !g.jars[S.idx(hover.r, hover.c)] && !g.mold[S.idx(hover.r, hover.c)]) later(hover.r + FEET + 0.05, () => { const f = pose(pick, 'idle'), [x, y, k] = spot(hover.r + FEET, hover.c + 0.5), s = unit(pick) * k * big; put(f, x, y - 3 + Math.sin(t * 4) * 2, s, s, { alpha: S.canPlace(g, pick, hover.r, hover.c) ? 0.3 : 0.62 }); });
     shadows(() => shades.forEach(fn => fn()));
     drawSet(g); zones(g, hover, pick, chosen);
-    draws.sort((a, b) => a[0] - b[0]).forEach(([, fn]) => fn());
+    draws.sort((a, b) => a[0] - b[0]).forEach(([, fn]) => fn()); for (const fn of tops) fn();
     for (let i = bits.length - 1; i >= 0; i--) {
       const b = bits[i]; b.t += dt; if (b.t > b.life) { bits.splice(i, 1); continue; }
       b.vz -= b.g * dt; b.z += b.vz * dt; b.d += b.vd * dt; b.c += b.vc * dt; b.rot += b.vr * dt; if (b.z < 0) { b.z = 0; b.vz *= -0.35; b.vc *= 0.6; b.vd *= 0.6; b.vr *= 0.5; }
@@ -876,12 +903,12 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     q.imageSmoothingQuality = 'high'; if (mood === 'ice') { draw(pose(kind, 'scared'), s * 0.84); draw(frames.ice, px * 0.96 / frames.ice.h, 0.56); } else draw(f, s); void img;
     return c.toDataURL();
   }
-  function reset() { dugAt.clear(); night = 0; hang.on = 1; hang.sway = hang.v = 0; born.clear(); shot.clear(); risen.clear(); walkers.clear(); dying.length = acts.length = bits.length = flashes.length = 0; hint.t = 0; gust = heat = 0; take.t = puss.t = puss.home = puss.cuff = 9; }
+  function reset() { worn.clear(); dugAt.clear(); night = 0; hang.on = 1; hang.sway = hang.v = 0; born.clear(); shot.clear(); risen.clear(); walkers.clear(); dying.length = acts.length = bits.length = flashes.length = 0; hint.t = 0; gust = heat = 0; take.t = puss.t = puss.home = puss.cuff = 9; }
   const intro = () => cutTo(1165 * K + ox, sy(255), 1.9, 3, true); // начало сцены: зимняя ночь за дверью, потом весь погреб
   const skip = () => { take.t = take.len; };
   // Настройки игрока: яркость от -1 до 1 и чёткость: auto, high или low
-  function tune(o) { bright = o.bright * (o.bright > 0 ? 0.9 : 0.6); if (o.quality !== quality) { quality = o.quality; sharp = 2; lag = 0; resize(...inset); } }
-  const info = () => ({ quads: LIMIT, quality, bright, dots: canvas.width, sharp, W, H, K, tall, big, bits: bits.length, walkers: walkers.size });
+  function tune(o) { bright = o.bright * (o.bright > 0 ? 0.9 : 0.6); bars = o.bars; if (o.quality !== quality) { quality = o.quality; sharp = 2; lag = 0; resize(...inset); } }
+  const info = () => ({ quads: LIMIT, bars, quality, bright, dots: canvas.width, sharp, W, H, K, tall, big, bits: bits.length, walkers: walkers.size });
   setup(); resize(); onProgress(1);
   return { frame, react, cell, stove, lantern, cat, project, portrait, resize, reset, intro, skip, tune, info };
 }
