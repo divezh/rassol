@@ -42,10 +42,10 @@ jobs:
       - run: |
           v=${GITHUB_SHA::7}
           sed -i -E "s#(src=\"(sim|profile|game)\.js)\"#\1?v=$v\"#; s#data-build=\"\"#data-build=\"$v\"#" site/index.html
-          sed -i "s#'\./view\.js'#'./view.js?v=$v'#" site/game.js
+          sed -i -E "s#'\./(view|music|save)\.js'#'./\1.js?v=$v'#" site/game.js
           test "$(grep -c "\.js?v=$v" site/index.html)" = 3
           grep -q "data-build=\"$v\"" site/index.html
-          grep -q "view.js?v=$v" site/game.js
+          test "$(grep -c "\.js?v=$v'" site/game.js)" = 3
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

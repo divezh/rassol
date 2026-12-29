@@ -15,7 +15,7 @@ const KEG = LEFT - 0.42;                    // бочки стоят в ряд �
 const TALL = {
   cuke: 122, cab: 126, horse: 152, dill: 150, honey: 134, adj: 132, mush: 104, apple: 124, kvas: 144,
   spore: 108, frost: 146, spiky: 106, bee: 88, puff: 122, ghost: 128, yeti: 330, magpie: 118,
-  barrel: 108, ice: 138, mole: 132, cat: 122, snowman: 158, mouse: 70,
+  barrel: 108, ice: 138, mole: 132, cat: 122, snowman: 172, mouse: 70,
 };
 const EYES = { spore: [1, 0.93, 0.5], puff: [1, 0.8, 0.6], frost: [0.6, 0.9, 1], spiky: [0.6, 0.9, 1], ghost: [0.6, 0.95, 1], yeti: [1, 0.42, 0.3], bee: [1.5, 0.7, 0.6], snowman: [1, 0.55, 0.22], mouse: [1, 0.34, 0.26] }; // чем светятся глаза в темноте
 const LIFT = { bee: 0.42, ghost: 0.16 };    // высота полёта, в клетках
@@ -30,18 +30,26 @@ const ease = k => 1 - (1 - k) ** 3, rand = (a, b) => a + Math.random() * (b - a)
 const noise = n => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
 
 const VERT = `#version 300 es
-in vec2 pos; in vec2 uv; in vec4 color; in vec3 fx; in vec2 rim;
-out vec2 vUv; out vec4 vColor; out vec3 vFx; out vec2 vRim;
-void main(){ vUv=uv; vColor=color; vFx=fx; vRim=rim; gl_Position=vec4(pos,0.,1.); }`;
+in vec2 pos; in vec2 uv; in vec4 color; in vec3 fx; in vec2 rim; in float turn;
+out vec2 vUv; out vec4 vColor; out vec3 vFx; out vec2 vRim; out float vTurn;
+void main(){ vTurn=turn; vUv=uv; vColor=color; vFx=fx; vRim=rim; gl_Position=vec4(pos,0.,1.); }`;
 // fx: x — страница атласа, y — размытие, z — вспышка; rim: контровой свет печки и луны по краю куклы
+// turn: поворот корпуса от -1 до 1, а число больше 8 значит плоский кадр. Выпуклое сдвигается сильнее края, и кукла поворачивается, как настоящая
 const FRAG = `#version 300 es
 precision mediump float;
-in highp vec2 vUv; in vec4 vColor; in vec3 vFx; in vec2 vRim; out vec4 o;
-uniform sampler2D puppets, props, shapes, set; uniform highp vec4 texel;
+in highp vec2 vUv; in vec4 vColor; in vec3 vFx; in vec2 vRim; in float vTurn; out vec4 o;
+uniform sampler2D puppets, props, shapes, set, relief; uniform highp vec4 texel;
+float tall(highp vec2 p){ return texture(relief, p).r; }
 float edge(vec2 shift){ return 1. - (vFx.x < .5 ? textureLod(puppets, vUv + shift * texel.xy, 2.2).a : textureLod(props, vUv + shift * texel.zw, 2.2).a); }
 void main(){
-  vec4 t = vFx.x < .5 ? texture(puppets, vUv, vFx.y) : vFx.x < 1.5 ? texture(props, vUv, vFx.y) : vFx.x < 2.5 ? texture(shapes, vUv, vFx.y) : texture(set, vUv, vFx.y);
-  o = vec4(mix(t.rgb, vec3(t.a), vFx.z), t.a) * vColor;
+  highp vec2 at = vUv; bool round = vTurn < 8.; vec3 lit = vec3(1.);
+  if (round) {
+    highp float twist = vTurn * 24. * texel.x; for (int i = 0; i < 2; i++) at.x = vUv.x + (tall(at) - .45) * twist;
+    highp vec2 e = texel.xy * 7.; vec3 n = normalize(vec3(tall(at - vec2(e.x, 0.)) - tall(at + vec2(e.x, 0.)), tall(at - vec2(0., e.y)) - tall(at + vec2(0., e.y)), .3));
+    lit = vec3(.6 + .52 * max(0., dot(n, vec3(-.27, -.62, .74)))) + max(0., dot(n, vec3(-.8, -.3, .52))) * vRim.x * vec3(.5, .3, .13) + max(0., dot(n, vec3(.8, -.35, .48))) * vRim.y * vec3(.14, .25, .4);
+  }
+  vec4 t = vFx.x < .5 ? texture(puppets, at, vFx.y) : vFx.x < 1.5 ? texture(props, vUv, vFx.y) : vFx.x < 2.5 ? texture(shapes, vUv, vFx.y) : texture(set, vUv, vFx.y);
+  o = vec4(mix(t.rgb, vec3(t.a), vFx.z), t.a) * vColor; o.rgb *= lit;
   if (vRim.x + vRim.y > .004) o.rgb += o.a * (.34 + dot(t.rgb, vec3(.2))) * (edge(vec2(-13., -7.)) * vRim.x * vec3(1., .5, .16) + edge(vec2(13., -9.)) * vRim.y * vec3(.4, .67, 1.));
 }`;
 // Свет на декорации. Карта говорит, сколько света печи (r), луны (g) и свечей (b) приходит в каждую точку, маска говорит, что его загородило:
@@ -92,6 +100,22 @@ void main(){
 
 // Сайт дописывает к адресу скрипта номер сборки. Картинки берутся с ним же, чтобы после обновления браузер не смешал старые с новыми
 const build = new URL(import.meta.url).searchParams.get('v'), asset = name => `assets/${name}${build ? '?v=' + build : ''}`;
+// Рельеф врагов: силуэт надут, как шарик. Чем дальше точка от края, тем она ближе к зрителю
+function relief({ atlas, puppets }) {
+  const Q = 4, w = Math.ceil(puppets.width / Q), h = Math.ceil(puppets.height / Q), c = document.createElement('canvas'), q = c.getContext('2d', { willReadFrequently: true }), data = new Uint8Array(w * h);
+  c.width = w; c.height = h; q.drawImage(puppets, 0, 0, w, h); const src = q.getImageData(0, 0, w, h).data;
+  for (const [name, [page, X, Y, FW, FH]] of Object.entries(atlas.frames)) {
+    if (page || name.includes('.face') || !CFG.foes[name.split('.')[0]]) continue;
+    const x0 = Math.floor(X / Q), y0 = Math.floor(Y / Q), n = Math.ceil(FW / Q), m = Math.ceil(FH / Q), W = n + 2, far = new Float32Array(W * (m + 2)), R = Math.min(n, m) * 0.3;
+    for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) far[(y + 1) * W + x + 1] = src[((y0 + y) * w + x0 + x) * 4 + 3] > 120 ? 1e6 : 0;
+    for (let i = W + 1; i < W * (m + 1); i++) if (far[i]) far[i] = Math.min(far[i], far[i - 1] + 1, far[i - W] + 1, far[i - W - 1] + 1.41, far[i - W + 1] + 1.41);
+    for (let i = W * (m + 1) - 2; i > W; i--) if (far[i]) far[i] = Math.min(far[i], far[i + 1] + 1, far[i + W] + 1, far[i + W + 1] + 1.41, far[i + W - 1] + 1.41);
+    let now = far.map(v => { const k = 1 - Math.min(1, v / R); return Math.sqrt(1 - k * k); });
+    for (let pass = 0; pass < 3; pass++) { const next = new Float32Array(now.length); for (let i = W + 1; i < now.length - W - 1; i++) next[i] = (now[i] * 2 + now[i - 1] + now[i + 1] + now[i - W] + now[i + W]) / 6; now = next; }
+    for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) data[(y0 + y) * w + x0 + x] = now[(y + 1) * W + x + 1] * 255;
+  }
+  return { w, h, data };
+}
 async function load(onProgress) {
   const get = async (url, as) => { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return r[as](); };
   let done = 0; const tick = v => { onProgress(++done / 5 * 0.9); return v; };
@@ -127,15 +151,17 @@ export async function createView(canvas, onProgress) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('WebGL 2 недоступен');
 
+  const bumps = relief(art);
+
   // ---------- видеокарта ----------
-  const LIMIT = 4000, SIZE = 13, data = new Float32Array(LIMIT * 4 * SIZE); let quads = 0, prog, film = null;
+  const LIMIT = 4000, SIZE = 14, data = new Float32Array(LIMIT * 4 * SIZE); let quads = 0, prog, film = null;
   function setup() {
     const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     const program = (vs, fs, names = []) => { const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs)); names.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
-    prog = program(VERT, FRAG, ['pos', 'uv', 'color', 'fx', 'rim']); gl.useProgram(prog);
+    prog = program(VERT, FRAG, ['pos', 'uv', 'color', 'fx', 'rim', 'turn']); gl.useProgram(prog);
     gl.uniform4f(gl.getUniformLocation(prog, 'texel'), 1 / art.puppets.width, 1 / art.puppets.height, 1 / art.props.width, 1 / art.props.height);
     const mesh = gl.createVertexArray(); gl.bindVertexArray(mesh); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
-    let at = 0; [2, 2, 4, 3, 2].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, SIZE * 4, at * 4); at += n; });
+    let at = 0; [2, 2, 4, 3, 2, 1].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, SIZE * 4, at * 4); at += n; });
     const index = new Uint16Array(LIMIT * 6); for (let i = 0; i < LIMIT; i++) index.set([0, 1, 2, 2, 1, 3].map(v => v + i * 4), i * 6);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
     [['puppets', art.puppets], ['props', art.props], ['shapes', shapes.canvas], ['set', art.set]].forEach(([name, img], i) => {
@@ -146,6 +172,8 @@ export async function createView(canvas, onProgress) {
     });
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, art.glow);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT], [gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, bumps.w, bumps.h, 0, gl.RED, gl.UNSIGNED_BYTE, bumps.data); gl.uniform1i(gl.getUniformLocation(prog, 'relief'), 8);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     film = { mesh, blank: gl.createVertexArray(), glow: program(FULL, GLOW), grade: program(FULL, GRADE), floor: program(FULL, FLOOR), at: {} };
     for (const [p, names] of [[film.glow, ['src', 'step1', 'cut']], [film.grade, ['scene', 'near1', 'far1', 'mood']], [film.floor, ['base', 'mask', 'glow', 'size', 'cam', 'stand', 'mood', 'lampAt', 'lampCol']]]) for (const n of names) film.at[(p === film.floor ? 'f_' : '') + n] = gl.getUniformLocation(p, n);
@@ -202,7 +230,7 @@ export async function createView(canvas, onProgress) {
   // Четыре угла на экране: левый верх, правый верх, левый низ, правый низ
   const WHITE = [1, 1, 1], NONE = [0, 0, 0], DARK = [0, 0], fall = [1, 1]; // fall: яркость верхнего и нижнего края
   // blur и alpha можно задать парой: у верхнего и у нижнего края
-  function quad(p, uv, left, right, alpha, page, blur = 0, flash = 0, add = 0, rim = DARK) {
+  function quad(p, uv, left, right, alpha, page, blur = 0, flash = 0, add = 0, rim = DARK, turn = 9) {
     if (quads >= LIMIT) flush();
     let i = quads++ * 4 * SIZE;
     for (let k = 0; k < 4; k++) {
@@ -211,7 +239,7 @@ export async function createView(canvas, onProgress) {
       data[i++] = uv[k % 2 ? 2 : 0]; data[i++] = uv[low ? 3 : 1];
       data[i++] = c[0] * v; data[i++] = c[1] * v; data[i++] = c[2] * v; data[i++] = add ? 0 : a;
       data[i++] = page; data[i++] = blur.length ? blur[low] : blur; data[i++] = flash;
-      data[i++] = rim[0]; data[i++] = rim[1];
+      data[i++] = rim[0]; data[i++] = rim[1]; data[i++] = turn;
     }
   }
 
@@ -273,7 +301,7 @@ export async function createView(canvas, onProgress) {
   function put(f, x, y, kx, ky, o = {}) {
     const l = -f.ax * kx, r = (f.w - f.ax) * kx, u = -f.ay * ky, b = (f.h - f.ay) * ky, cs = Math.cos(o.rot || 0), sn = Math.sin(o.rot || 0), sk = o.skew || 0, p = [];
     for (const [a, v] of [[l, u], [r, u], [l, b], [r, b]]) { const m = a - v * sk; p.push(x + m * cs - v * sn, y + m * sn + v * cs); }
-    quad(p, f.uv, o.left || WHITE, o.right || o.left || WHITE, o.alpha ?? 1, f.page, o.blur || 0, o.flash || 0, o.add || 0, o.rim);
+    quad(p, f.uv, o.left || WHITE, o.right || o.left || WHITE, o.alpha ?? 1, f.page, o.blur || 0, o.flash || 0, o.add || 0, o.rim, f.page ? 9 : o.turn);
   }
   const shape = (name, x, y, w, h, col, alpha, o = {}) => { const f = frames['#' + name]; put(f, x, y, w / f.w, h / f.h, { left: col, alpha, ...o }); };
 
@@ -314,7 +342,7 @@ export async function createView(canvas, onProgress) {
   // Лужи: от каждой вскрытой банки своя. Держатся, пока действуют, и к концу подсыхают
   const POOL = { cuke: [0.6, 1, 0.45], cab: [1, 0.9, 0.55], horse: [1, 1, 0.9], dill: [0.5, 1, 0.6], honey: [1, 0.7, 0.2], adj: [1, 0.35, 0.1], mush: [0.95, 0.9, 0.75], apple: [1, 0.8, 0.3], kvas: [1, 0.72, 0.35] };
   function drawPool(p) {
-    const f = frames['pool.' + p.kind], age = p.len - p.t, on = ease(clamp(age * 5, 0, 1)) * clamp(p.t / 1.4, 0, 1), d = p.r + 0.5, c = p.c + 0.5, hot = CFG.jars[p.kind].pool.burn;
+    const f = frames['pool.' + (SPLASH[p.kind] || p.kind)], age = p.len - p.t, on = ease(clamp(age * 5, 0, 1)) * clamp(p.t / 1.4, 0, 1), d = p.r + 0.5, c = p.c + 0.5, hot = CFG.jars[p.kind].pool.burn;
     for (let r = Math.max(0, p.r - p.n); r <= Math.min(ROWS - 1, p.r + p.n); r++) for (let q = Math.max(LEFT, p.c - p.n); q <= Math.min(COLS - 1, p.c + p.n); q++) tile(r, q, POOL[p.kind], (hot ? 0.13 : 0.085) * on, 1);
     const own = noise(p.id) * 6.28, cs = Math.cos(own), sn = Math.sin(own), n = (p.n + 0.5) * (0.55 + 0.45 * ease(clamp(age * 4, 0, 1))) * (1 + Math.sin(t * 1.7 + p.id) * 0.008), q = [];
     for (let i = 0; i < 5; i++) { // капли вокруг лужи
@@ -375,7 +403,7 @@ export async function createView(canvas, onProgress) {
   function puppet(f, x, y, kx, ky, o = {}) { fall[0] = 1.05; fall[1] = 0.76; put(f, x, y, kx, ky, { ...o, rim }); fall[0] = fall[1] = 1; }
 
   // Шаг: низ кадра разрезан между ног, и ноги сгибаются по очереди. Верх ноги стоит на месте, поэтому шва не видно
-  const LEGS = { spore: 0.2, frost: 0.34, spiky: 0.3, puff: 0.2, yeti: 0.36, mole: 0.2 }, halves = new Map();
+  const LEGS = { spore: 0.2, frost: 0.34, spiky: 0.3, yeti: 0.36, mole: 0.2 }, halves = new Map();
   function split(name, f, part) {
     if (halves.has(name)) return halves.get(name);
     const h = f.ay - f.body * part, mid = f.ax, W1 = f.w, [u0, v0, u1, v1] = f.uv, u = u0 + (u1 - u0) * mid / W1, v = v0 + (v1 - v0) * h / f.h;
@@ -448,7 +476,7 @@ export async function createView(canvas, onProgress) {
     if (CFG.foes[f.kind].thief) return drawThief(g, f);
     if (f.under) return drawMound(f); if (CFG.foes[f.kind].slips) return drawMouse(g, f);
     const w = walkers.get(f.id), boss = f.kind === 'yeti', d = f.row + FEET + (boss ? 0.35 : 0), lift = LIFT[f.kind] || 0, tb = beat / TICK + f.id * 0.37, hop = w.toss > 0 ? Math.sin(w.toss / 0.45 * Math.PI) * 0.7 : 0;
-    const roar = w.roar && t > w.roar[0] && t < w.roar[1], chew = f.eating && Math.floor(tb * 5) % 2, up = f.climb > 0 ? ease(1 - f.climb / CFG.dig.climb) : 1, snow = !!CFG.foes[f.kind].snow, wilt = snow ? 1 - f.hp / f.max : 0, melt = snow && (f.wet || f.burn > 0), stride = snow && !f.eating && !(f.dizzy > 0) && !(w.eye > 0.3) && Math.floor(tb * 1.1) % 2, whole = (melt && frames[f.kind + '.melt']) || (chew && frames[f.kind + '.bite']) || (stride && frames[f.kind + '.step']) || pose(f.kind, 'idle'), cur = up < 1 ? rise(whole, Math.max(0.05, up)) : whole, face = up >= 1 && (roar || chew) && frames[f.kind + '.face.bite'], u = unit(f.kind), [x, y, k] = spot(d, w.x), s = u * k * big;
+    const roar = w.roar && t > w.roar[0] && t < w.roar[1], chew = f.eating && Math.floor(tb * 5) % 2, up = f.climb > 0 ? ease(1 - f.climb / CFG.dig.climb) : 1, snow = !!CFG.foes[f.kind].snow, wilt = snow ? 1 - f.hp / f.max : 0, melt = snow && (f.wet || f.burn > 0), paced = !!frames[f.kind + '.step'], stride = paced && !f.eating && !(f.dizzy > 0) && !(w.eye > 0.3) && Math.floor(tb * (snow ? 1.1 : lift ? 0.9 : 3.4)) % 2, whole = (melt && frames[f.kind + '.melt']) || (chew && (frames[f.kind + '.bite'] || (paced && frames[f.kind + '.step']))) || (stride && frames[f.kind + '.step']) || pose(f.kind, 'idle'), cur = up < 1 ? rise(whole, Math.max(0.05, up)) : whole, face = up >= 1 && (roar || chew) && frames[f.kind + '.face.bite'], u = unit(f.kind), [x, y, k] = spot(d, w.x), s = u * k * big;
     const run = f.rush === 1, dizzy = f.dizzy > 0, gait = Math.sin(tb * (boss ? 5 : snow ? 3.46 : run ? 25 : 10.7) * (f.slow || 1) * (f.glare ? 0.7 : 1)), sway = f.eating || dizzy || w.toss > 0 ? 0 : gait, bob = lift ? lift + Math.sin(tb * 4) * 0.07 : snow ? Math.abs(sway) * 0.05 : 0, lean = w.toss > 0 ? 0 : (lift ? gait * 0.045 : sway * (boss ? 0.028 : 0.06)) + jitter(f.id, 1) * 0.01 + (run ? -0.24 : dizzy && !f.fell && up >= 1 ? Math.sin(t * 7) * 0.13 : 0);
     const lie = dizzy && f.fell ? ease(clamp(Math.min((CFG.rush.dizzy - f.dizzy) / 0.22, f.dizzy / 0.4), 0, 1)) : 0; // поскользнулся и лежит
     const lunge = f.eating ? Math.max(0, Math.sin(tb * 15.7)) * 9 : 0, hit = f.flash > 0, dark = night > 0.02 && !S.seen(g, f); w.eye = (w.eye || 0) + ((dark ? 1 : 0) - (w.eye || 0)) * 0.14;
@@ -456,7 +484,7 @@ export async function createView(canvas, onProgress) {
     shades.push(() => shadow(cur, d, w.x, u, 1, lift + hop));
     later(d + 0.02, () => {
       const [l, e] = light(d, w.x, shade(d, w.x), mix(0.3, 0.05, w.eye)); if (w.eye > 0.5) rim[0] *= 0.4;
-      const px = x - lunge * k + (hit ? 3 * k : 0), py = y - (bob + hop) * CELL * k * big + lie * 12 * k, kx = s * (hit ? 0.97 : 1) * (1 + wilt * 0.08), ky = s * (chew ? 0.96 : roar ? 1.03 : 1) * (1 - wilt * 0.3), o = { skew: lean + (roar ? jitter(beat, 1) * 0.02 : 0), rot: w.toss > 0 ? w.toss * 1.3 : lie * 1.35, left: f.burn > 0 ? [l[0] * 1.3, l[1] * 0.9, l[2] * 0.7] : l, right: e, flash: hit ? (boss ? 0.14 : 0.42) : 0 };
+      const px = x - lunge * k + (hit ? 3 * k : 0), py = y - (bob + hop) * CELL * k * big + lie * 12 * k, kx = s * (hit ? 0.97 : 1) * (1 + wilt * 0.08), ky = s * (chew ? 0.96 : roar ? 1.03 : 1) * (1 - wilt * 0.3), o = { skew: lean + (roar ? jitter(beat, 1) * 0.02 : 0), rot: w.toss > 0 ? w.toss * 1.3 : lie * 1.35, left: f.burn > 0 ? [l[0] * 1.3, l[1] * 0.9, l[2] * 0.7] : l, right: e, flash: hit ? (boss ? 0.14 : 0.42) : 0, turn: face ? 0 : (Math.sin(tb * (boss ? 2.5 : 3.1) + 0.6) * 0.75 + sway * 0.25) * (1 - w.eye) };
       if (f.log) { const h = frames.log, m = 84 / h.w * k * big, bx = px + 30 * k * big, by = py - cur.body * ky * 0.8; shape('soft', bx, by, 190 * k * big, 170 * k * big, [1, 0.62, 0.2], 0.5 + Math.sin(t * 5) * 0.16, { add: 1 }); put({ ...h, ax: h.w / 2, ay: h.h / 2 }, bx, by, m, m, { rot: lean * 2 - 0.25, left: l.map(v => v * 1.35), right: e.map(v => v * 1.35) }); }
       walk(f.kind, cur, LEGS[f.kind], px, py, kx, ky, sway, o); if (face) puppet(face, px, py, kx, ky, o);
       if (w.eye > 0.02 && frames[f.kind + '.face.eyes'] && (beat + f.id * 13) % 41 > 1) { // в темноте видно только глаза, и они моргают
@@ -488,7 +516,7 @@ export async function createView(canvas, onProgress) {
     const cur = frames[f.back ? 'mouse.loot' : far ? 'mouse.step' : 'mouse.idle'], way = f.back ? -1 : 1, d = f.row + FEET - 0.06 + (noise(f.id * 7.7) - 0.5) * 0.36, u = unit('mouse'), [x, y, k] = spot(d, w.x, hop), s = u * k * big, hit = f.flash > 0; w.eye = (w.eye || 0) + ((dark ? 1 : 0) - (w.eye || 0)) * 0.14;
     shades.push(() => shadow(cur, d, w.x, u, 1, hop));
     later(d + 0.02, () => {
-      const [l, e] = light(d, w.x, shade(d, w.x), mix(0.34, 0.05, w.eye)), o = { left: way > 0 ? l : e, right: way > 0 ? e : l, rot: w.toss > 0 ? w.toss * 1.5 : far ? 0.07 : -0.03, skew: f.back ? Math.sin(q * 3.14) * 0.05 : 0, flash: hit ? 0.42 : 0 }; if (w.eye > 0.5) rim[0] *= 0.4;
+      const [l, e] = light(d, w.x, shade(d, w.x), mix(0.34, 0.05, w.eye)), o = { left: way > 0 ? l : e, right: way > 0 ? e : l, rot: w.toss > 0 ? w.toss * 1.5 : far ? 0.07 : -0.03, skew: f.back ? Math.sin(q * 3.14) * 0.05 : 0, flash: hit ? 0.42 : 0, turn: Math.sin(q * 3.14) * 0.6 * (1 - w.eye) }; if (w.eye > 0.5) rim[0] *= 0.4;
       puppet(cur, x, y, s * way, s, o);
       if (w.eye > 0.02 && !f.back) { const v = EYES.mouse, m = frames['mouse.face.eyes'], a = w.eye * night; put(m, x, y, s, s, { ...o, left: v, right: v, alpha: a, flash: 0 }); shape('soft', x - (m.ax - m.w / 2) * s, y - (m.ay - m.h / 2) * s, m.w * s * 4, m.h * s * 4, v, a * 0.4, { add: 1 }); }
     });
@@ -512,7 +540,7 @@ export async function createView(canvas, onProgress) {
     shades.push(() => shadow(cur, d, f.x + high * 2.4, u, 1 - high * 0.75, z));
     if (!f.away) later(d - 50, () => { const a = 0.5 + Math.sin(t * 12) * 0.3; band(d - 0.03, f.x, 0.56 + high * 0.9, 1, [1, 0.24, 0.14], a, 0.09, 1); });
     later(high > 0.3 ? 8 : d + 0.06, () => {
-      const [l, e] = light(d, c), way = f.away ? -1 : 1, o = { left: way > 0 ? l : e, right: way > 0 ? e : l, rot: sit ? -0.05 - peck * 0.2 : (f.away ? -0.12 : -0.35 * high) + Math.sin(t * 6) * 0.03, flash: hit ? 0.42 : 0 };
+      const [l, e] = light(d, c), way = f.away ? -1 : 1, o = { left: way > 0 ? l : e, right: way > 0 ? e : l, rot: sit ? -0.05 - peck * 0.2 : (f.away ? -0.12 : -0.35 * high) + Math.sin(t * 6) * 0.03, flash: hit ? 0.42 : 0, turn: Math.sin(t * 3) * 0.6 };
       if (f.loot) { const h = frames[LOOT[f.loot.lv]], m = (f.loot.lv === 1 ? 44 : 62) / h.w * k * big; if (f.loot.lv > 1) shape('soft', x + 46 * k, y + 2 * k, 110 * k, 90 * k, [1, 0.75, 0.25], 0.5, { add: 1 }); put({ ...h, ax: h.w / 2, ay: h.h / 2 }, x + 46 * k * big, y + 4 * k, m, m, { rot: 0.3 + Math.sin(t * 9) * 0.12, left: l, right: e }); }
       if (sit) puppet(cur, x, y, s, s, o); else bird(cur, x, y, s * way, s, flap, o);
       const hp = f.hp / (f.max || CFG.foes.magpie.hp); if (hp < 0.99) meter(x, y - (sit ? cur.body : cur.h / 2) * s - 9 * k, 58 * k * big, hp, [0.95, 0.3, 0.2]);

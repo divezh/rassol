@@ -48,6 +48,8 @@ header>*{pointer-events:auto;flex:none}
 .tools button{width:52px;height:52px;display:grid;place-items:center;background:var(--log);background-size:100% 100%;font:22px/1 var(--hand);filter:drop-shadow(0 4px 5px #0008)}
 .tools button:active{transform:translateY(2px)}.tools button[aria-pressed=true]{filter:drop-shadow(0 0 9px #ffc55c) brightness(1.12)}
 .tools #sound[aria-pressed=true]{filter:drop-shadow(0 4px 5px #0008)}.tools #sound[aria-pressed=false]{opacity:.62}
+.risk{margin:10px auto 0;font-size:15px;color:#ffd98a}.risk button{padding:2px 4px;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:3px}#kept:empty{display:none}
+.mixer{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 30px;margin:14px 0 4px}.mixer label{display:flex;align-items:center;gap:12px;font:20px/1 var(--hand)}.mixer input{width:150px;height:28px;margin:0;accent-color:#ffc55c;cursor:pointer}
 .tools svg{width:22px;height:22px;fill:currentColor}
 .line{display:grid;justify-items:center;align-items:end;pointer-events:none}.line>*{grid-area:1/1}
 #toast{position:relative;max-width:100%;margin-bottom:12px;padding:9px 26px 11px;background:var(--strip);background-size:100% 100%;font:20px/1.25 var(--hand);text-align:center;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;filter:drop-shadow(0 6px 8px #0009)}

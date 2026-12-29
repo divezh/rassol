@@ -1,5 +1,7 @@
 // Управление, экраны и звук. Правила боя живут в sim.js, картинка — в view.js.
 import { createView } from './view.js';
+import { createMusic } from './music.js';
+import { createSave } from './save.js';
 
 const S = window.Rassol, P = window.RassolProfile, { ROWS, LEFT, COLS, CFG } = S, $ = id => document.getElementById(id), cv = $('stage');
 const ABOUT = { // что делает банка на каждом из трёх уровней и что даёт вскрытие
@@ -64,7 +66,11 @@ try {
   if (old?.v === 3) saved = P.clean(old, CFG); else if (old?.done) ['first', 'open', 'cab', 'horse', 'fly', 'storm', 'adj', 'boss'].forEach((id, i) => { if (old.done[i]) saved.lids[id] = old.done[i] >= CFG.barrel ? 3 : 1; });
 } catch { /* без сохранений */ }
 const build = document.documentElement.dataset.build; // номер сборки ставит сайт при выкладке
-const store = () => { try { localStorage.setItem('rassol-progress', JSON.stringify(saved)); } catch { /* без сохранений */ } };
+const keepHere = () => { try { localStorage.setItem('rassol-progress', JSON.stringify(saved)); } catch { /* без сохранений */ } };
+const store = () => { keepHere(); save.touch(); };
+// Вторая копия профиля вне браузера. Найденная копия сливается с нынешним профилем, и открытое меню перерисовывается
+const save = createSave({ read: () => saved, take(other) { saved = P.merge(saved, other); keepHere(); if (mode === 'menu') { if ($('name')) profile(); else if ($('sheet').querySelector('.film')) menu(); } },
+  merge: P.merge, pack: P.pack, unpack: text => P.unpack(text, CFG), clean: raw => P.clean(raw, CFG), changed() { const e = $('keep'); if (e) e.innerHTML = keep(); } });
 const mask = i => saved.lids[CFG.levels[i].id] || 0, levelOf = id => CFG.levels.findIndex(l => l.id === id);
 // Кладовая: вещи открываются за собранные крышки, а в бой идут две последние выбранные из тех, что на этой сцене пригодятся
 const total = () => CFG.levels.reduce((n, l, i) => n + [1, 2, 4].filter(b => mask(i) & b).length, 0), opened = k => total() >= CFG.shelf.things[k].at;
@@ -72,12 +78,26 @@ const num = n => n.toLocaleString('ru-RU'), esc = text => text.replace(/[&<>"]/g
 const kitFor = level => saved.kit.filter(k => opened(k) && S.useful(level, k)).slice(-CFG.shelf.slots);
 
 // ---------- звук ----------
-let ac = null, mute = false, noiseBuf = null, lastShot = 0, lastPoof = 0;
+let ac = null, sfx = null, music = null, noiseBuf = null, lastShot = 0, lastPoof = 0;
+// Громкость своя у музыки и у звуков, помнится отдельно от профиля
+const loud = { music: 0.6, sfx: 1, mute: false };
+try { const old = JSON.parse(localStorage.getItem('rassol-sound')); for (const k of ['music', 'sfx']) if (old?.[k] >= 0 && old[k] <= 1) loud[k] = old[k]; loud.mute = old?.mute === true; } catch { /* без сохранений */ }
+let mute = loud.mute;
+// Браузер даёт звук только после первого нажатия
+function wake() {
+  try {
+    if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); const end = ac.createDynamicsCompressor(); end.threshold.value = -9; end.ratio.value = 5; end.connect(ac.destination); sfx = ac.createGain(); sfx.connect(end); music = createMusic(ac, end); level(); }
+    if (ac.state !== 'running') ac.resume();
+  } catch { ac = music = null; }
+}
+function level() { if (sfx) sfx.gain.value = loud.sfx ** 1.6; loud.mute = mute; $('sound').setAttribute('aria-pressed', !mute); try { localStorage.setItem('rassol-sound', JSON.stringify(loud)); } catch { /* без сохранений */ } }
+const hush = () => { mute = !mute; level(); };
+const mixer = () => `<div class="mixer">${[['music', 'Музыка'], ['sfx', 'Звуки']].map(([k, name]) => `<label>${name}<input type="range" min="0" max="100" step="5" value="${Math.round(loud[k] * 100)}" data-loud="${k}"></label>`).join('')}</div>`;
 function tone(f0, f1, len, vol, type = 'sine', delay = 0) {
   if (!ac || mute) return;
   const t = ac.currentTime + delay, o = ac.createOscillator(), v = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len);
-  v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(v).connect(ac.destination); o.start(t); o.stop(t + len);
+  v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(v).connect(sfx); o.start(t); o.stop(t + len);
 }
 function hiss() {
   if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
@@ -87,7 +107,7 @@ function noise(len, vol, f0, f1 = f0, delay = 0) {
   if (!ac || mute) return;
   const t = ac.currentTime + delay, s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain();
   s.buffer = hiss(); s.loop = true; f.type = 'bandpass'; f.Q.value = 0.8; f.frequency.setValueAtTime(f0, t); f.frequency.linearRampToValueAtTime(f1, t + len);
-  v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(f).connect(v).connect(ac.destination); s.start(t); s.stop(t + len);
+  v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(f).connect(v).connect(sfx); s.start(t); s.stop(t + len);
 }
 const SFX = {
   place() { tone(190, 90, 0.12, 0.25, 'triangle'); tone(1900, 1500, 0.09, 0.05); },
@@ -118,7 +138,7 @@ const SFX = {
   boss() { tone(70, 34, 0.7, 0.5, 'triangle'); tone(120, 42, 1.4, 0.45, 'sawtooth', 0.75); tone(171, 58, 1.3, 0.2, 'square', 0.75); noise(1.4, 0.4, 420, 160, 0.75); },
   ice() { tone(2100, 3200, 0.14, 0.07); tone(2700, 1800, 0.2, 0.05, 'sine', 0.06); }, snowball() { noise(0.4, 0.15, 900, 300); }, clang() { tone(1750, 1300, 0.08, 0.05, 'square'); },
   shoot(e) { const n = performance.now(); if (n - lastShot > 90) { lastShot = n; e.kind === 'horse' ? noise(0.1, 0.16, 1700, 500) : e.kind === 'kvas' ? (tone(180, 620, 0.07, 0.24), noise(0.12, 0.12, 2600, 1200)) : e.kind === 'apple' ? tone(130, 90, 0.3, 0.16, 'triangle') : tone(520, 260, 0.06, 0.045, 'triangle'); } },
-  end() { (g.status === 'won' ? [523, 659, 784, 1046] : [392, 330, 262, 196]).forEach((f, i) => tone(f, f, 0.32, 0.16, 'triangle', i * 0.16)); },
+  end() { if (music && loud.music > 0) return mute || music.sting(g.status === 'won'); (g.status === 'won' ? [523, 659, 784, 1046] : [392, 330, 262, 196]).forEach((f, i) => tone(f, f, 0.32, 0.16, 'triangle', i * 0.16)); },
   carry() { tone(620, 480, 0.09, 0.07, 'triangle'); tone(910, 700, 0.12, 0.05, 'triangle', 0.06); noise(0.2, 0.08, 900, 1600); },
   blown() { noise(0.7, 0.35, 1400, 260); tone(420, 120, 0.5, 0.12, 'triangle'); }, relit() { noise(0.18, 0.3, 3200, 1200); tone(300, 520, 0.25, 0.09, 'triangle', 0.08); },
   mole() { for (let i = 0; i < 6; i++) { noise(0.16, 0.3, 160, 90, i * 0.17); tone(70, 48, 0.12, 0.2, 'triangle', i * 0.17); } },
@@ -135,11 +155,22 @@ const SFX = {
 let wind = null, nextCrack = 0, nextDrop = 6;
 function ambience(now) {
   if (!ac) return;
-  if (!wind) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = hiss(); s.loop = true; f.type = 'bandpass'; f.Q.value = 2.4; s.connect(f).connect(v).connect(ac.destination); v.gain.value = 0; s.start(); wind = { f, v }; }
+  if (!wind) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = hiss(); s.loop = true; f.type = 'bandpass'; f.Q.value = 2.4; s.connect(f).connect(v).connect(sfx); v.gain.value = 0; s.start(); wind = { f, v }; }
   const quiet = mute || mode !== 'play', storm = g.storm > 0 ? 1 : 0; wind.v.gain.setTargetAtTime(quiet ? 0 : 0.05 + 0.03 * Math.sin(now * 0.31) + storm * 0.16, ac.currentTime, 0.7); wind.f.frequency.setTargetAtTime(330 + 150 * Math.sin(now * 0.23) + 90 * Math.sin(now * 0.71) + storm * 260, ac.currentTime, 0.5);
   if (quiet) return;
   if (now > nextCrack) { nextCrack = now + 0.2 + Math.random() * (g.heat > 0 ? 0.25 : 1.6); noise(0.02 + Math.random() * 0.02, 0.05 + Math.random() * 0.07, 1500 + Math.random() * 2200, 900); }
   if (now > nextDrop) { nextDrop = now + 5 + Math.random() * 9; const f = 900 + Math.random() * 500; [1, 0.45, 0.2].forEach((v, i) => tone(f, f * 1.7, 0.06, 0.05 * v, 'sine', i * 0.19)); }
+}
+
+// Что играть: в меню вальс, в бою полька, без света почти тишина, при хозяине зимы марш. Чем теснее в погребе, тем больше инструментов
+let pressed = 0, hotTill = 0;
+const KEYS = [0, -2, 3];
+function score(now) {
+  if (!music || (mode === 'play' && g.status !== 'play')) return; // бой решён: звучит последняя фраза
+  const fight = mode === 'play' || mode === 'pause' || mode === 'trick';
+  if (mode === 'play') { const near = g.foes.filter(f => !f.away), k = near.length > 6 || near.some(f => f.x < 2.5) || g.storm > 0 ? 2 : near.length > 1 ? 1 : 0; if (k >= pressed || now > hotTill) { pressed = k; hotTill = now + 5; } }
+  music.play(!fight ? 'menu' : g.foes.some(f => CFG.foes[f.kind].boss) ? 'boss' : g.lamp ? 'dark' : 'cellar', fight ? pressed : 0, fight ? KEYS[(g.night || g.level) % 3] : 0);
+  const quiet = mode === 'pause' || mode === 'trick'; music.volume(mute ? 0 : loud.music ** 1.6 * (quiet ? 0.45 : 1), quiet ? 700 : g.storm > 0 && fight ? 2400 : 5200); if (!mute && loud.music > 0) music.pump();
 }
 
 let toastTimer = 0;
@@ -151,8 +182,10 @@ function dusk() {
   const n = g.night, dark = !!g.lamp, storm = n % 4 === 0, what = n % 5 === 0 ? 'хозяин зимы' : dark && storm ? 'темнота и метель' : dark ? 'погас свет' : storm ? 'метель' : '';
   toast(`Ночь ${n}${what ? ': ' + what : ''}`, 'big', 3000);
 }
+const LOUD = new Set(['burst', 'boss', 'leak', 'eaten', 'crushed', 'theft', 'broom']);
 function react(e) {
-  SFX[e.type]?.(e); view.react(e, g);
+  SFX[e.type]?.(e); view.react(e, g); if (music && LOUD.has(e.type)) music.dip();
+  if (e.type === 'wave') { pressed = 2; hotTill = performance.now() / 1000 + 12; }
   if (e.type === 'open') fly(e.r, e.c + 0.5, '+' + e.salt);
   if (e.type === 'raise') { fly(e.r, e.c + 0.5, e.lv === 3 ? 'Корона!' : 'Закатана!'); hinted.raise = 1; }
   const once = (key, text, ms) => { if (!hinted[key]) { hinted[key] = 1; toast(text, '', ms); return true; } };
@@ -307,12 +340,29 @@ function show(html, look = 'slate') { dismiss(); uncut(); $('panel').hidden = fa
 function menu() {
   mode = 'menu'; tableau(); view.reset(); cards(); choose('cuke'); const next = CFG.levels.findIndex((l, i) => !mask(i) && !l.endless);
   show(`<h1><img src="assets/ui/logo.webp" alt="Рассол"></h1><p class="tagline">Погреб глубоко под землёй, наверху зима, и снегом выбило дверь. Расставляй банки, закатывай их до короны или вскрывай врагам прямо под нос.</p>
-    <div class="own">${badge()}${larder()}${jobs()}${today()}</div><div class="go"><button class="main" data-level="${Math.max(next, 0)}">Играть</button></div>
-    <div class="film">${CFG.levels.map((l, i) => `<button data-level="${i}" class="${i === next ? 'next' : mask(i) ? 'won' : ''}"><i style="background-position:${PLACE[l.id].map(v => Math.max(0, Math.min(100, (v - 10) / 0.8))).join('% ')}%"><img src="${pics[ART[l.id]]}" alt=""></i><small>${l.endless ? '' : i + 1}</small><span>${l.name}${l.endless && saved.sum.nights ? `<em class="best">Ночей: ${saved.sum.nights}</em>` : ''}</span>${mask(i) ? caps(mask(i)) : ''}</button>`).join('')}</div>`, 'poster');
+    <div class="own">${badge()}${larder()}${jobs()}${today()}</div>${!saved.points && save.where === 'browser' ? '<p class="risk">Уже играл раньше? <button id="safe">Верни профиль</button></p>' : ''}${saved.points > 0 && ['browser', 'file-ask', 'file-off'].includes(save.where) ? `<p class="risk">${save.where === 'browser' ? 'Профиль лежит только в этом браузере.' : 'Профиль сейчас не пишется в файл.'} <button id="safe">Сберечь его</button></p>` : ''}<div class="go"><button class="main" data-level="${Math.max(next, 0)}">Играть</button></div>
+    <div class="film">${CFG.levels.map((l, i) => `<button data-level="${i}" class="${i === next ? 'next' : mask(i) ? 'won' : ''}"><i style="background-position:${PLACE[l.id].map(v => Math.max(0, Math.min(100, (v - 10) / 0.8))).join('% ')}%"><img src="${pics[ART[l.id]]}" alt=""></i><small>${l.endless ? '' : i + 1}</small><span>${l.name}${l.endless && saved.sum.nights ? `<em class="best">Ночей: ${saved.sum.nights}</em>` : ''}</span>${mask(i) ? caps(mask(i)) : ''}</button>`).join('')}</div>${mixer()}`, 'poster');
 }
 // ---------- профиль ----------
 const FACE = { cat: 'Кот', crown: 'Огурец в короне' }, faceName = k => FACE[k] || (CFG.jars[k] || CFG.foes[k]).name;
 const bar = part => `<i class="bar"><u style="width:${(part * 100).toFixed(1)}%"></u></i>`, ahead = r => (r.next ? `До звания «${r.next.name}» ещё ${num(r.left)}` : 'Выше звания нет');
+// Где лежит профиль и что с этим можно сделать
+function keep() {
+  const b = (id, text, main) => `<button id="${id}"${main ? ' class="main"' : ''}>${text}</button>`, line = (text, ...buttons) => `<p>${text}</p>${buttons.length ? `<div class="pairbtn">${buttons.join('')}</div>` : ''}`;
+  switch (save.where) {
+    case 'wait': return line('Ищем копию профиля в твоём аккаунте…');
+    case 'cloud': return line('<strong>Профиль хранится в твоём аккаунте Claude.</strong> Очистка браузера его не тронет, а на другом устройстве он подхватится сам.');
+    case 'cloud-off': return line('До аккаунта сейчас не достучаться, поэтому прогресс пишется только в браузер. Обнови страницу, и он уйдёт в аккаунт.');
+    case 'file': return line('<strong>Профиль сам пишется в файл на твоём диске.</strong> После очистки браузера открой этот файл здесь, и всё вернётся.', b('filenew', 'Другой файл'));
+    case 'file-ask': return line('Профиль привязан к файлу, но браузер просит разрешить запись ещё раз.', b('fileallow', 'Разрешить', true), b('fileopen', 'Открыть файл'));
+    case 'file-off': return line('<i class="red">Не получилось записать файл.</i> Может, его переместили или удалили.', b('fileopen', 'Открыть файл', true), b('filenew', 'Новый файл'));
+  }
+  const text = '<i class="gold">Сейчас профиль живёт только в этом браузере.</i> Очистишь данные сайта, и он пропадёт. ';
+  return window.claude ? line(text + 'Сохрани себе код профиля: кнопка «Перенести» внизу.') : save.canPick ? line(text + 'Привяжи его к файлу, и он будет сохраняться туда сам.', b('filenew', 'Сохранять в файл', true), b('fileopen', 'Открыть файл')) : line(text + 'Время от времени скачивай его файлом.', b('filedown', 'Скачать файл', true), b('fileup', 'Загрузить файл'));
+}
+async function toFile(act) { let ok = false; try { ok = await act(); } catch (e) { console.warn(e); ok = null; } if (ok === null) { SFX.no(); $('kept').textContent = 'Не вышло: это не файл профиля или его нельзя открыть.'; } else if (ok && $('kept')) $('kept').textContent = 'Готово.'; }
+function fileup() { const i = document.createElement('input'); i.type = 'file'; i.accept = '.txt,text/plain'; i.onchange = () => i.files[0] && toFile(async () => await save.upload(i.files[0]) || null); i.click(); }
+function safe() { profile(); $('keep').scrollIntoView({ block: 'center' }); }
 // Карточка игрока в меню
 function badge() {
   const r = P.rank(saved.points), name = esc(saved.name) || 'Профиль';
@@ -381,7 +431,8 @@ function profile() {
     <div class="faces" role="group" aria-label="Портрет">${P.RANKS.flatMap(rank => rank.faces.map(k => `<button data-face="${k}" class="${saved.points < rank.at ? 'shut' : ''}" aria-pressed="${k === saved.face}" aria-label="${faceName(k)}"><img src="${pics[k]}" alt=""></button>`)).join('')}</div><p class="fine" id="about-face">Портреты открываются вместе со званиями.</p>
     <dl class="five">${cells.map(([name, n]) => `<div><dd>${typeof n === 'number' ? num(n) : n}</dd><dt>${name}</dt></div>`).join('')}</dl>
     <h3>Рекорды по сценам</h3><ol class="tops">${CFG.levels.map((l, i) => `<li class="${saved.best[l.id] ? '' : 'none'}"><button data-level="${i}"><small>${l.endless ? '∞' : i + 1}</small><span>${l.name}</span>${caps(mask(i))}<b>${saved.best[l.id] ? num(saved.best[l.id]) : 'нет'}</b></button></li>`).join('')}</ol>
-    <section id="move" hidden><h3>Перенос профиля</h3><p>Профиль живёт в этом браузере. Скопируй код, открой игру на другом устройстве, вставь его в это же поле и нажми «Загрузить». При загрузке ничего не теряется: из двух профилей берутся лучшие результаты.</p>
+    <h3>Где хранится профиль</h3><section id="keep">${keep()}</section><p id="kept" class="fine" role="status"></p>
+    <section id="move" hidden><h3>Перенос профиля</h3><p>Скопируй код, открой игру на другом устройстве, вставь его в это же поле и нажми «Загрузить». При загрузке ничего не теряется: из двух профилей берутся лучшие результаты.</p>
       <textarea id="code" rows="3" spellcheck="false" autocomplete="off" aria-label="Код профиля"></textarea><div class="pairbtn"><button id="copy">Скопировать</button><button id="paste">Загрузить</button></div><p id="moved" role="status"></p></section>
     <div class="go"><button class="main" id="tomenu">К сценам</button><button id="tomove">Перенести</button></div>${build ? `<p class="fine">Сборка ${build}</p>` : ''}`);
   $('name').value = saved.name;
@@ -478,7 +529,7 @@ function brief(level) {
   show(`<div class="clap"></div><h2><small>${lv.endless ? 'Сцена без конца' : `Сцена ${level + 1}`}${saved.best[lv.id] ? `, рекорд ${num(saved.best[lv.id])}` : ''}</small>${lv.name}</h2><div class="pair">${[jar, ...news, bad].filter(Boolean).join('')}</div>${goals}<section id="rack" class="shelf">${rack()}</section><section id="shelf" class="shelf">${shelf()}</section><div class="go"><button class="main" id="start">Мотор!</button><button id="tomenu">К сценам</button></div>`);
 }
 function start() {
-  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch { ac = null; }
+  wake(); pressed = hotTill = 0;
   SFX.clap(); mode = 'play'; acc = 0; rung = new Set(); view.intro(); $('panel').hidden = true; $('pause').setAttribute('aria-pressed', false); cv.focus({ preventScroll: true });
   scene(2900);
   if (g.level === 0 && !g.day) toast('Выбери клетку слева и поставь огурец. Враги придут справа.', '', 5000);
@@ -511,18 +562,21 @@ function tally() {
 function pause(on = mode === 'play') {
   if ((mode !== 'play' && mode !== 'pause') || g.status !== 'play') return;
   mode = on ? 'pause' : 'play'; $('pause').setAttribute('aria-pressed', on); $('panel').hidden = !on;
-  if (on) show(`<div class="clap"></div><h2>Стоп, камера</h2><p>Куклы замерли, печка греет, банки дозреют потом.</p>${owned() ? `<ul class="owned">${owned()}</ul>` : ''}<div class="go"><button class="main" id="resume">Продолжить</button><button id="tomenu">К сценам</button></div>`);
+  if (on) show(`<div class="clap"></div><h2>Стоп, камера</h2><p>Куклы замерли, печка греет, банки дозреют потом.</p>${owned() ? `<ul class="owned">${owned()}</ul>` : ''}${mixer()}<div class="go"><button class="main" id="resume">Продолжить</button><button id="tomenu">К сценам</button></div>`);
 }
 
 $('sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.jar) takeJar(b.dataset.jar); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), tomenu: menu, next: () => brief(g.level + 1), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
+  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.jar) takeJar(b.dataset.jar); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), safe, fileup, filenew: () => toFile(save.create), fileopen: () => toFile(save.open), fileallow: () => toFile(save.allow), filedown: () => save.download(), tomenu: menu, next: () => brief(g.level + 1), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
 });
 for (const type of ['pointerover', 'focusin']) $('sheet').addEventListener(type, e => { const k = e.target.closest('button')?.dataset.thing; if (k && (type === 'focusin' || e.pointerType === 'mouse')) $('thing').innerHTML = thingText(g.kit, k); const j = e.target.closest('button')?.dataset.jar; if (j && (type === 'focusin' || e.pointerType === 'mouse')) $('jartext').innerHTML = rackText(j); });
 $('sheet').addEventListener('input', e => { if (e.target.id === 'name') { saved.name = P.tidy(e.target.value); store(); } });
 $('pause').onclick = () => pause();
 $('speed').onclick = e => { speed = speed === 1 ? 2 : 1; e.currentTarget.setAttribute('aria-pressed', speed === 2); };
-$('sound').onclick = e => { mute = !mute; e.currentTarget.setAttribute('aria-pressed', !mute); };
+$('sound').onclick = hush; $('sound').setAttribute('aria-pressed', !mute);
+for (const type of ['pointerup', 'keydown']) document.addEventListener(type, wake, true);
+$('sheet').addEventListener('input', e => { const k = e.target.dataset.loud; if (k) { loud[k] = e.target.value / 100; mute = false; level(); } });
+$('sheet').addEventListener('change', e => { if (e.target.dataset.loud === 'sfx') SFX.place(); });
 const at = e => { const b = cv.getBoundingClientRect(); return view?.cell(e.clientX - b.left, e.clientY - b.top, (r, c) => c >= LEFT && c < COLS && g?.jars[S.idx(r, c)]); };
 cv.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || dragging) { hover = at(e); keys = false; } });
 cv.addEventListener('pointerleave', () => { if (!keys) hover = null; });
@@ -536,7 +590,8 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointerup', e => { if (!dragging) return; const far = Math.hypot(e.clientX - dragging.x, e.clientY - dragging.y) > 24, p = at(e); dragging = null; if (far && p) hangLamp(p.r, p.c); });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
-  if (e.target.matches?.('input,textarea')) { if (e.key === 'Enter' && e.target.id === 'name') e.target.blur(); return; } // печатают имя или код, а не играют
+  if (e.target.matches?.('input:not([type=range]),textarea')) { if (e.key === 'Enter' && e.target.id === 'name') e.target.blur(); return; } // печатают имя или код, а не играют
+  if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey) return hush();
   if (mode === 'trick') { if (g.offer[+e.key - 1]) takeTrick(g.offer[+e.key - 1]); return; }
   const k = g.deck[+e.key - 1]; if (k && mode === 'play') return choose(k);
   if (e.key === 'Escape' && picked) { e.preventDefault(); dismiss(); return cv.focus({ preventScroll: true }); }
@@ -560,10 +615,11 @@ function advance(dt) {
   if (!hinted.ripe && g.level === 0 && g.jars.some(j => j && S.stage(j) === 'ripe')) { hinted.ripe = 1; toast('Кольцо пожелтело: банка созрела. Нажми на неё и выбери, закатать или вскрыть.', '', 7000); }
 }
 function frame(now) {
+  requestAnimationFrame(frame); // первым делом: ошибка в одном кадре не должна останавливать игру
   const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
   if (mode === 'play') advance(dt);
   if (picked) { const j = g.jars[S.idx(picked.r, picked.c)]; if (!j || j.id !== picked.id) dismiss(); else fresh(); }
-  view.frame(g, mode === 'pause' ? 0 : dt, mode === 'play' ? hover : null, pick, picked); hud(); ambience(now / 1000); requestAnimationFrame(frame);
+  view.frame(g, mode === 'pause' ? 0 : dt, mode === 'play' ? hover : null, pick, picked); hud(); ambience(now / 1000); score(now / 1000);
 }
 
 // Сцена для меню: бой уже идёт
@@ -584,9 +640,9 @@ async function boot(state) {
   // На широком экране карточки стоят столбцом слева, как на полке, и весь погреб виден до потолка
   const wide = matchMedia('(min-aspect-ratio:5/4)'), fit = () => { if (wide.matches) view.resize(Math.min(30, innerHeight * 0.04), innerHeight < 900 && innerHeight > 560 ? 16 : 0, $('cards').offsetWidth + 20); else view.resize($('dock').offsetHeight, Math.min(54, innerHeight * 0.08)); if (picked) seat(); }; fit(); new ResizeObserver(fit).observe(cv); new ResizeObserver(fit).observe($('dock'));
   if (state?.g?.v === S.VERSION && state.g.status === 'play') { g = state.g; hinted = state.hinted || {}; cards(); choose('cuke'); mode = 'play'; pause(true); } else menu();
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); save.init();
 }
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => (mode === 'play' || mode === 'pause' ? { g: { ...g, events: [] }, hinted } : {}));
-window.RassolGame = { state: () => g, mode: () => mode, advance, brief, start, view: () => view };
+window.RassolGame = { save, music: () => music && { ...music.now, state: ac.state }, state: () => g, mode: () => mode, advance, brief, start, view: () => view };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
