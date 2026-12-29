@@ -59,15 +59,15 @@ run(g,CFG.points.gap+.1);ok('серия засола остывает',S.times(g
 {const g=S.create({seed:3,level:at('long')});g.night=6;g.score=1000;g.status='lost';ok('в долгой зиме очки за пережитые ночи',S.points(g).sum===1000+5*CFG.points.night)}
 // Профиль
 {const won=(l,score)=>{const g=S.create({seed:1,level:at(l)});Object.assign(g,{score,status:'won',t:100});Object.assign(g.stats,{killed:9,salted:4,raised:3,opened:2,series:3});return g};const p=P.clean(null,CFG),a=P.add(p,won('cab',900),S);
-ok('победа: очки, рекорд, крышки и счётчики',p.points===1400&&p.best.cab===1400&&p.lids.cab===3&&p.sum.fights===1&&p.sum.wins===1&&p.sum.killed===9&&p.sum.series===3&&a.top&&a.had===0);
-const b=P.add(p,won('cab',100),S);ok('слабый дубль рекорд не портит, но очки копятся',p.best.cab===1400&&p.points===2000&&!b.top&&b.had===1400);
-const g=won('cab',5000);g.status='lost';g.barrel=0;const c=P.add(p,g,S);ok('проигрыш даёт очки, но не рекорд и не крышки',p.points===7000&&p.best.cab===1400&&p.lids.cab===3&&p.sum.wins===2&&!c.top&&c.now.i>c.was.i);
+ok('победа: очки, рекорд, крышки и счётчики',p.points===1700&&p.best.cab===1400&&p.lids.cab===3&&p.sum.fights===1&&p.sum.wins===1&&p.sum.killed===9&&p.sum.series===3&&a.top&&a.had===0);
+const b=P.add(p,won('cab',100),S);ok('слабый дубль рекорд не портит, но очки копятся',p.best.cab===1400&&p.points===2300&&!b.top&&b.had===1400);
+const g=won('cab',5000);g.status='lost';g.barrel=0;const c=P.add(p,g,S);ok('проигрыш даёт очки, но не рекорд и не крышки',p.points===7300&&p.best.cab===1400&&p.lids.cab===3&&p.sum.wins===2&&!c.top&&c.now.i>c.was.i);
 p.name='Ёж <b>"\u2603';p.face='cab';const q=P.unpack(P.pack(p),CFG);ok('код переноса возвращает тот же профиль',JSON.stringify(q)===JSON.stringify(p));ok('повторная загрузка кода ничего не меняет',JSON.stringify(P.merge(p,q))===JSON.stringify(p));
 {const all=Object.fromEntries(Object.keys(CFG.home).map(k=>[k,CFG.home[k].price.length])),A=S.create({level:3}),B=S.create({level:3,home:all}),J=(g,lv=1)=>{g.jars[idx(2,3)]={id:9,kind:'cab',lv,age:0,rot:0,hp:1,cd:1,hurt:0,ice:0};return g.jars[idx(2,3)]};
 ok('ремонт: соль, здоровье и жар растут',B.salt===A.salt+60&&S.full(B,J(B))>S.full(A,J(A))*1.2&&S.heatLen(B)>S.heatLen(A)&&B.hoop===1&&!A.hoop);ok('ремонт: лишние ступени и чужие слова не проходят',JSON.stringify(S.create({level:0,home:{salt:99,xxx:5,edge:-3}}).home)==='{"salt":3}');ok('ремонт не действует в вызове дня',!Object.keys(S.create(S.daily('2026-12-29')).home).length);
 for(const [g,n] of [[A,4],[B,5]]){g.queue=[{t:9999,kind:'spore',row:0}];g.next=0;g.jars.fill(null);S.spawn(g,'spore',2,-0.9);for(let i=0;i<300;i++)S.step(g);ok(n===5?'обруч спасает бочку один раз':'без обруча бочка бьётся',g.barrel===n&&!(g.hoop>0));}
 const p=P.clean({v:3,points:3000},CFG);ok('ремонт куплен: очки ушли, звание осталось',P.build(p,'salt',CFG)&&P.purse(p,CFG)===2400&&p.points===3000&&P.build(p,'salt',CFG)&&P.purse(p,CFG)===200&&!P.build(p,'salt',CFG)&&p.home.salt===2);const q=structuredClone(p);P.unbuild(q);ok('ремонт разобран: всё вернулось, старая копия не мешает',P.purse(q,CFG)===3000&&!P.merge(p,q).home.salt&&!P.merge(q,p).home.salt);ok('ремонт едет в коде профиля',P.unpack(P.pack(p),CFG).home.salt===2);}
-{const A=P.clean({v:3,points:9000,lids:{first:7}},CFG),B=P.clean({v:3,era:1,points:10},CFG);ok('начал с нуля: старая копия не воскресает',P.merge(A,B).points===10&&P.merge(B,A).points===10&&!P.merge(A,B).lids.first&&P.unpack(P.pack(B),CFG).era===1);}const o=P.clean({v:3,points:100,lids:{first:5,cab:4},best:{first:800},sum:{fights:2,nights:7},name:'Другой'},CFG),m=P.merge(p,o);ok('слияние берёт лучшее из двух',m.points===7000&&m.lids.cab===7&&m.lids.first===5&&m.best.first===800&&m.best.cab===1400&&m.sum.nights===7&&m.sum.fights===3&&m.name==='Другой'&&m.face==='cab')}
+{const A=P.clean({v:3,points:9000,lids:{first:7}},CFG),B=P.clean({v:3,era:1,points:10},CFG);ok('начал с нуля: старая копия не воскресает',P.merge(A,B).points===10&&P.merge(B,A).points===10&&!P.merge(A,B).lids.first&&P.unpack(P.pack(B),CFG).era===1);}const o=P.clean({v:3,points:100,lids:{first:5,cab:4},best:{first:800},sum:{fights:2,nights:7},name:'Другой'},CFG),m=P.merge(p,o);ok('слияние берёт лучшее из двух',m.points===7300&&m.lids.cab===7&&m.lids.first===5&&m.best.first===800&&m.best.cab===1400&&m.sum.nights===7&&m.sum.fights===3&&m.name==='Другой'&&m.face==='cab')}
 {const bad=P.clean({points:'1e99',name:'<img src=x onerror=1>\u202e\n'.repeat(5),face:'yeti',lids:{first:255,__proto__:1,nope:7},best:{cab:-5,first:'12.7'},kit:['sack','sack','<b>',7,'constructor'],sum:{killed:NaN,time:Infinity,x:9}},CFG);
 ok('кривой профиль чинится',bad.points===1e9&&bad.name.length<=P.NAME&&!/[\n\u202e]/.test(bad.name)&&bad.lids.first===15&&!('nope' in bad.lids)&&!('cab' in bad.best)&&bad.best.first===12&&bad.kit.join()==='sack'&&bad.sum.killed===0&&!('x' in bad.sum),JSON.stringify(bad).slice(0,160));
 ok('чужой текст не код профиля',['','привет','RASSOL1.','RASSOL1.@@','RASSOL1.W10=','RASSOL1.bnVsbA=='].every(t=>P.unpack(t,CFG)===null));
@@ -125,9 +125,7 @@ if(lv.endless||q.level<4||new Set(q.twist).size!==2||q.twist.includes(undefined)
 const won=(d,o={})=>{const g=S.create(S.daily(d));g.status='won';g.score=1000;Object.assign(g.stats,o);return g};
 {const p=P.clean(null,CFG);const a=P.add(p,won('2027-01-30'),S);ok('первая победа дня: приз и серия',a.day===500&&p.day.run===1&&p.day.best===a.sum&&!Object.keys(p.lids).length&&!Object.keys(p.best).length);const b=P.add(p,won('2027-01-30'),S);ok('вторая за день уже без приза',b.day===0&&p.day.run===1);
 const c=P.add(p,won('2027-01-31'),S),d=P.add(p,won('2027-02-01'),S);ok('дни подряд, даже через край месяца',c.day===600&&d.day===700&&p.day.run===3);ok('серия жива на следующий день и сгорает через один',P.run(p,'2027-02-02')===3&&P.run(p,'2027-02-03')===0);const e=P.add(p,won('2027-02-05'),S);ok('после пропуска заново, лучшая помнится',e.day===500&&p.day.run===1&&p.day.most===3)}
-{const p=P.clean(null,CFG);ok('три разных заказа сразу',new Set(p.orders.list.map(o=>o.k)).size===3);const o=p.orders.list.map(q=>q.k),g=S.create({level:0});g.status='lost';g.stats[o[0]]=5;P.add(p,g,S);P.add(p,g,S);ok('копится и за проигранный бой',p.orders.list.find(q=>q.k===o[0]).have===10);const was=p.points,q=P.add(p,g,S);ok('готов: очки сразу, на его месте новый',q.orders===250&&p.points>=was+250&&p.orders.done===1&&p.orders.list.length===3&&new Set(p.orders.list.map(q=>q.k)).size===3)}
-{const p=P.clean(null,CFG);const big=Object.fromEntries(Object.keys(P.ORDERS).map(k=>[k,9999]));let good=1;for(let i=0;i<40;i++){const g=won('2027-01-30',big);P.add(p,g,S);if(p.orders.list.length!==3||new Set(p.orders.list.map(q=>q.k)).size!==3)good=0}ok('сорок боёв подряд заказы не кончаются и не двоятся',good&&p.orders.done===120&&p.orders.list.every(o=>o.pay===550&&o.n>0));
-const z=P.unpack(P.pack(p),CFG);ok('код переноса хранит серию и заказы',JSON.stringify(z)===JSON.stringify(p));ok('битые заказы чинятся',P.clean({v:3,orders:{list:[{k:'x'},null,{k:'raised',n:-4,pay:1e9}]},day:{won:'завтра',run:'9'}},CFG).orders.list.length===3)}
+{const p=P.clean({v:3,points:900,lids:{first:7},orders:{done:4,next:2,last:'raised',list:[{k:'raised',n:12,have:3,pay:250}]}},CFG);P.add(p,won('2027-01-30'),S);const z=P.unpack(P.pack(p),CFG);ok('код переноса хранит серию и старые заказы',JSON.stringify(z)===JSON.stringify(p)&&z.day.run===1&&z.orders.done===4)}
 // Новые банки
 const box=(...d)=>{const g=S.create({seed:9,level:at('storm'),deck:['cuke','cab',...d]});g.queue=[{t:9999,kind:'spore',row:0}];g.next=0;return g};
 {const g=box('mush');put(g,'mush',2,0,1).cd=8;g.salt=0;run(g,24.2);ok('грузди: по 8 соли каждые восемь секунд',Math.abs(g.salt-24.2*CFG.drip-24)<1.5&&g.stats.earned===24,g.salt)}
@@ -142,9 +140,17 @@ const box=(...d)=>{const g=S.create({seed:9,level:at('storm'),deck:['cuke','cab'
 {const g=box('apple');put(g,'apple',2,0,3);const l=[1,2,3].map(r=>foe(g,'spore',r,5));run(g,1.6);ok('яблоки в короне катятся по трём рядам',l.every(f=>f.hp===15),l.map(f=>f.hp).join())}
 {const g=box('apple');const l=[0,1,2,3].map(r=>foe(g,'spore',r,6));put(g,'apple',2,2,2);S.open(g,2,2);run(g,1.2);ok('вскрытие яблок: три ряда',l[0].hp===110&&l[1].hp<110&&l[2].hp<110&&l[3].hp<110)}
 {const g=box('mush');g.salt=999;ok('банку не из набора не поставить',S.place(g,'horse',1,1)==='no'&&S.place(g,'mush',1,1)==='')}
-{const all=S.recipes;ok('рецепты: на первых сценах их нет, дальше только открытые',all.length===6&&S.pool(1,all).length===1&&S.pool(3,all).length===8&&S.pool(3,[]).length===2&&S.pool(at('boss'),['kvas']).length===7);const g=S.create({level:at('boss'),deck:S.pool(at('boss'),all)});ok('больше шести в бой не взять',g.deck.length===6)}
+{const all=S.recipes;ok('рецепты: на первых сценах их нет, дальше только открытые',all.length===6&&S.pool(1,all).length===1&&S.pool(2,['mush']).join()==='cuke,mush'&&S.pool(3,all).length===8&&S.pool(3,[]).length===2&&S.pool(at('boss'),['kvas']).length===7);const g=S.create({level:at('boss'),deck:S.pool(at('boss'),all)});ok('больше шести в бой не взять',g.deck.length===6)}
 {let good=1;const seen=new Set();for(let i=0;i<400;i++){const q=S.daily(new Date(Date.UTC(2027,0,1+i)).toISOString().slice(0,10)),lv=CFG.levels[q.level],n=q.deck.filter(k=>S.recipes.includes(k));seen.add(n[0]);if(n.length!==1||q.deck.length>6||(lv.task.stat==='chain'&&!q.deck.includes('adj')))good=0}ok('в вызове дня всегда гостит один новый рецепт',good&&seen.size===6)}
-{const p=P.clean({v:3,orders:{done:1},deck:['kvas','x','cuke']},CFG);ok('рецепты открываются за заказы',P.known(p,CFG).length===0&&p.deck.join()==='kvas,cuke');const g=S.create({level:0});g.status='lost';g.stats[p.orders.list[0].k]=999;const q=P.add(p,g,S);ok('и об этом говорят в итогах',q.recipes.join()==='mush'&&P.known(p,CFG).join()==='mush')}
+// Дорога уровней
+{const ids=S.road.filter(q=>q.puzzle===undefined).map(q=>CFG.levels[q.level]?.id),all=CFG.levels.filter(l=>!l.endless).map(l=>l.id);ok('на дороге все уровни по одному разу и в прежнем порядке',ids.join()===all.join());
+ok('три расклада стоят на дороге',S.road.filter(q=>q.puzzle!==undefined).map(q=>q.puzzle).join()==='0,1,2'&&new Set(S.road.map(q=>q.code)).size===S.road.length&&S.road[0].code==='1-1');
+const win=(p,id)=>{const g=S.create({level:at(id)});g.status='won';return P.add(p,g,S)},p=P.clean({v:3,deck:['kvas','x','cuke']},CFG);
+ok('в начале новых банок нет',P.known(p,CFG).length===0&&p.deck.join()==='kvas,cuke');const g=S.create({level:at('open')});g.status='lost';ok('за поражение банку не дают',!P.add(p,g,S).recipes.length);
+const q=win(p,'open');ok('за победу дают банку и очки',q.recipes.join()==='mush'&&q.first===300);const z=win(p,'open');ok('но только один раз',!z.recipes.length&&!z.first);
+for(const id of all)win(p,id);ok('к концу дороги открыты все банки',P.known(p,CFG).length===6);
+ok('банка всегда приходит раньше уровня, где стоит следующая',S.recipes.join()==='mush,tomato,apple,clove,kvas,onion');
+ok('банки, открытые за старые заказы, остаются',P.known(P.clean({v:3,orders:{done:6}},CFG),CFG).sort().join()==='apple,clove,mush,tomato')}
 // Двор
 const yard=(seed=9)=>{const g=S.create({seed,level:at('yard')});g.queue=[{t:9999,kind:'spore',row:0}];g.next=0;g.drifts.fill(null);g.lamp.r=g.lamp.tr=4;g.lamp.c=g.lamp.tc=8;g.salt=999;return g};
 {const g=S.create({seed:3,level:at('yard')});ok('во дворе сразу лежат сугробы и стоит жаровня',g.drifts.filter(Boolean).length===8&&!!g.lamp&&!g.dim);const i=g.drifts.findIndex(Boolean);g.salt=999;ok('в сугроб банку не поставить',S.place(g,'cuke',S.rowOf(i),S.colOf(i))==='snow')}
@@ -220,7 +226,7 @@ const o=m('norm');delete o.mode;delete o.beat;delete o.made;S.place(o,'cuke',2,2
   const p=P.clean({made:{cuke:14}},CFG);
   const q=P.add(p,g,S);
   ok('за один бой выдаются и заметка, и печати',q.newNotes.join()==='cuke' && q.newStamps.includes('garden') && q.newStamps.includes('sealed'));
-  ok('за заметку ровно одна выплата',p.points===q.sum+q.orders+100 && P.add(p,g,S).notes===0);
+  ok('за заметку ровно одна выплата',p.points===q.sum+q.first+100 && P.add(p,g,S).notes===0);
   p.stamp='garden';
   const old=P.clean({stamps:['king'],beat:{goat:9},made:{cuke:10},lids:{first:7}},CFG);
   const both=P.unpack(P.pack(P.merge(p,old)),CFG);
@@ -245,13 +251,7 @@ const o=m('norm');delete o.mode;delete o.beat;delete o.made;S.place(o,'cuke',2,2
 }
 // 0.4. Рецепты, соседство, серии и пробная ночь.
 {
-  const recipes = n => P.known(P.clean({orders:{done:n}},CFG),CFG);
-  ok('новые рецепты открываются после 3, 6 и 10 заказов',
-    ['tomato','clove','onion'].every((k,i)=>!recipes([2,5,9][i]).includes(k) && recipes([3,6,10][i]).includes(k)));
-  ok('прежние рецепты остаются на своих местах',
-    ['mush','apple','kvas'].every((k,i)=>recipes([2,5,9][i]).includes(k)));
-  const g=S.trial();
-  ok('проба даёт шесть банок без заказов и ремонта',g.trial && g.deck.length===6 && ['tomato','clove','onion'].every(k=>g.deck.includes(k)) && !g.kit.length && !Object.keys(g.home).length);
+  const g=S.create({level:at('cab'),deck:['tomato','onion','clove','cab','cuke','dill']});g.salt=625;
   for(const [r,k] of ['tomato','clove','onion'].entries()){
     S.place(g,k,r,0);const j=g.jars[idx(r,0)];g.salt=500;
     j.age=90;S.raise(g,r,0);j.age=90;S.raise(g,r,0);
@@ -322,8 +322,8 @@ const o=m('norm');delete o.mode;delete o.beat;delete o.made;S.place(o,'cuke',2,2
 // 0.5: банка на пробу
 {const m=x=>S.create({seed:3,level:at('open'),loan:'mush',...x}),g=m();g.salt=900;ok('пробная банка есть в наборе один раз',g.deck.join()==='cuke,mush'&&m({deck:['cuke','mush']}).deck.join()==='cuke,mush'&&m({loan:'чушь'}).loan===undefined);
 ok('ставится и закатывается',S.place(g,'mush',2,2)===''&&S.place(g,'cuke',1,2)==='');g.jars[idx(2,2)].age=99;ok('грузди закатали',S.raise(g,2,2)==='');g.jars[idx(2,2)].age=99;S.open(g,2,2);
-const p=P.clean({v:3},CFG);p.orders.list=['raised','opened','salted'].map(k=>({k,n:12,have:0,pay:100}));g.stats.raised=3;P.add(p,g,S);
-ok('пробная банка не двигает заказы и альбом',p.orders.list[0].have===2&&p.orders.list[1].have===0&&!p.made.mush&&p.made.cuke===1,JSON.stringify([p.orders.list.map(o=>o.have),p.made]));
+const p=P.clean({v:3},CFG);P.add(p,g,S);
+ok('пробная банка не идёт в альбом',!p.made.mush&&p.made.cuke===1);
 const h=S.restore(JSON.parse(JSON.stringify(m())));S.place(h,'mush',2,2);ok('проба переживает сохранение',h.loan==='mush'&&h.stats.placed===1&&!h.made.mush);
 const t=m();put(t,'mush',2,2);foe(t,'spore',2,3).hp=5;ok('подсказка не зовёт вскрывать пробные грузди',!S.opening(t));put(t,'cuke',1,2);const q=S.opening(t);ok('подсказка знает клетку и радиус',q&&q.r===1&&q.c===2&&q.reach===CFG.open.reach[0])}
 // «Последний рассол»: у каждого расклада есть решение, а спешка и ожидание проигрывают

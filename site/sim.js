@@ -95,7 +95,7 @@
     },
     // вызов дня: сцена, две помехи и две хитрости выпадают по дате и у всех одинаковы. need: сколько ночей надо пережить, чтобы он открылся.
     // Первая победа за день приносит prize очков и ещё more за каждый день подряд, но не больше most дней
-    day: { need: 3, from: 4, prize: 500, more: 100, most: 6 },
+    day: { from: 4, prize: 500, more: 100, most: 6 },
     // «Последний рассол»: сколько вскрытий дают и сами расклады. jars: банка, ряд, место, уровень; waves: секунда, потом гости: кто, ряд, где появится
     brines: 3,
     puzzles: [
@@ -139,23 +139,23 @@
         up: [{ cost: 45, hp: 200, haste: 1.35 }, { cost: 90, hp: 300, haste: 1.35, torch: 2 }] },
       adj:   { name: 'Аджика',  cost: 100, hp: 120, every: 0,   damage: 0,  range: 0,   open: { damage: 220, chain: true }, pool: { burn: 26, glow: true },
         up: [{ cost: 60, hp: 200, burn: 18 }, { cost: 110, hp: 300, burn: 30, open: { damage: 220, chain: true, row: 500 } }] },
-      mush:  { name: 'Грузди',  cost: 50,  hp: 90,  every: 8,   damage: 0,  range: 0,   after: 2, salt: 8, open: { damage: 20 }, pool: { slow: 0.3 },
+      mush:  { name: 'Грузди',  cost: 50,  hp: 90,  every: 8,   damage: 0,  range: 0,   from: 'open', salt: 8, open: { damage: 20 }, pool: { slow: 0.3 },
         up: [{ cost: 45, hp: 150, salt: 17 }, { cost: 85, hp: 220, salt: 32 }] },
-      apple: { name: 'Яблоки',  cost: 75,  hp: 160, every: 5,   damage: 45, range: 9,   after: 5, roll: 1, open: { damage: 50, roll: true }, pool: { slow: 0.5 },
+      apple: { name: 'Яблоки',  cost: 75,  hp: 160, every: 5,   damage: 45, range: 9,   from: 'stove', roll: 1, open: { damage: 50, roll: true }, pool: { slow: 0.5 },
         up: [{ cost: 55, hp: 260, damage: 80, every: 4.5 }, { cost: 95, hp: 380, damage: 95, every: 4.5, roll: 3 }] },
-      tomato: { name: 'Помидоры', cost: 100, hp: 110, every: 3.4, damage: 32, range: 9, after: 3, lob: 0.95, tomato: true,
+      tomato: { name: 'Помидоры', cost: 100, hp: 110, every: 3.4, damage: 32, range: 9, from: 'cab', lob: 0.95, tomato: true,
         open: { damage: 85 }, pool: { burn: 14 },
         up: [{ cost: 65, hp: 180, damage: 48, lob: 1.15 }, { cost: 110, hp: 240, damage: 64, lob: 1.45 }] },
-      clove: { name: 'Чеснок', cost: 75, hp: 155, every: 5, damage: 9, range: 1.5, after: 6, repel: 0.53,
+      clove: { name: 'Чеснок', cost: 75, hp: 155, every: 5, damage: 9, range: 1.5, from: 'horse', repel: 0.53,
         open: { damage: 42, push: 2.1 }, pool: { slow: 0.56 },
         up: [{ cost: 55, hp: 240, damage: 14, repel: 0.85 }, { cost: 85, hp: 310, damage: 21, repel: 1.15, range: 2.5 }] },
-      onion: { name: 'Лук', cost: 65, hp: 190, every: 0, damage: 0, range: 1.5, after: 10, tears: 0.3,
+      onion: { name: 'Лук', cost: 65, hp: 190, every: 0, damage: 0, range: 1.5, from: 'storm', tears: 0.3,
         open: { damage: 35, stun: 2 }, pool: { slow: 0.65 },
         up: [{ cost: 45, hp: 280, tears: 0.45 }, { cost: 85, hp: 380, tears: 0.55, range: 2.5, open: { damage: 55, stun: 3 } }] },
-      kvas:  { name: 'Квас',    cost: 100, hp: 120, every: 4, damage: 26, range: 9,   after: 9, lob: 1, foam: 1.2, open: { damage: 70, push: 2.5 }, pool: { slow: 0.4 },
+      kvas:  { name: 'Квас',    cost: 100, hp: 120, every: 4, damage: 26, range: 9,   from: 'mole', lob: 1, foam: 1.2, open: { damage: 70, push: 2.5 }, pool: { slow: 0.4 },
         up: [{ cost: 60, hp: 200, damage: 38, foam: 1.4 }, { cost: 100, hp: 300, damage: 50, foam: 1.6, lob: 1.5 }] },
     },
-    // новые рецепты: открываются за выполненные заказы (after) и годятся на любой сцене начиная с from. В бой берут не больше slots банок
+    // новые рецепты: открываются за победу на уровне (from) и годятся на любой сцене начиная с from. В бой берут не больше slots банок
     pairs: [
       ['cuke', 'dill', 'Огурец стреляет на 25% чаще.'],
       ['cab', 'mush', 'Капуста восстанавливает 12 здоровья в секунду.'],
@@ -164,7 +164,13 @@
       ['tomato', 'onion', 'Помидоры бьют на 30% сильнее.'],
       ['clove', 'cab', 'Чеснок отпугивает гостей на треть чаще.']
     ],
-    deck: { slots: 6, from: 3 },
+    deck: { slots: 6, from: 2 },
+    // Дорога: уровни идут подряд, следующий открывается за победу. Знак вопроса помечает расклад «Последнего рассола»
+    road: [
+      ['Погреб', ['first', 'open', 'dark', 'cab', 'stove', '?near', 'cat', 'horse', 'mole', 'snow']],
+      ['Глубокая зима', ['fly', 'storm', 'thief', 'den', 'adj', '?fire', 'boss']],
+      ['Двор', ['yard', 'goat', 'wind', 'sled', 'finch', '?crown', 'purga', 'coals', 'kara']],
+    ],
     toss: { speed: 9, foam: 0.6, roll: 5.5, bump: 0.5 }, // пробка летит столько клеток в секунду, в пене враг во столько раз медленнее; яблоко катится с такой скоростью и отбрасывает на столько клеток
     foes: {
       spore: { name: 'Плесневик', pts: 10, hp: 110,  speed: 0.2,  bite: 20 },
@@ -329,7 +335,9 @@
   const lantern = () => { const [r, c] = CFG.dark.home; return { r, c, tr: r, tc: c, out: 0 }; };
 
   // Какие банки можно взять на сцену: её собственные и открытые новые рецепты, если банки тут уже растут до короны
-  const recipes = Object.keys(CFG.jars).filter(k => CFG.jars[k].after).sort((a,b) => CFG.jars[a].after - CFG.jars[b].after);
+  const at = id => CFG.levels.findIndex(l => l.id === id), recipes = Object.keys(CFG.jars).filter(k => CFG.jars[k].from).sort((a, b) => at(CFG.jars[a].from) - at(CFG.jars[b].from));
+  // Остановки дороги по порядку: { code: '1-6', wing, level } или { code, wing, puzzle }
+  const road = CFG.road.flatMap(([, stops], wing) => stops.map((id, i) => ({ code: `${wing + 1}-${i + 1}`, wing, ...(id[0] === '?' ? { puzzle: CFG.puzzles.findIndex(q => q.id === id.slice(1)) } : { level: at(id) }) })));
   const pool = (level, known = []) => [...CFG.levels[level].jars, ...(level >= CFG.deck.from ? recipes.filter(k => known.includes(k)) : [])];
 
   // Сцена с учётом помехи дня: у вьюжного дня свои метели, у мышиного года свои стаи
@@ -376,7 +384,7 @@
     const lv = CFG.levels[level]; if (!CFG.modes[mode] || day || lv.endless) mode = 'norm'; kit = [...new Set(kit)].filter(k => CFG.shelf.things[k] && useful(level, k)).slice(0, CFG.shelf.slots);
     if (!CFG.jars[loan]) loan = ''; if (loan) deck = [...(deck || lv.jars).filter(k => k !== loan), loan]; // банка на пробу: действия с ней не идут в заказы и альбом
     const g = {
-      ...(loan && { loan, lent: {} }), v: VERSION, seed, level, mode, beat: {}, made: {}, kit, day, deck: deck ? [...new Set(deck)].filter(k => CFG.jars[k]).slice(0, Math.max(CFG.deck.slots, lv.jars.length)) : [...lv.jars], twist, odds: Object.assign({}, CFG.modes[mode].odds, ...twist.map(k => CFG.twists[k])), tricks: { ...tricks }, home: Object.fromEntries(Object.keys(CFG.home).map(k => [k, Math.min(CFG.home[k].price.length, Math.max(0, built[k] | 0))]).filter(q => q[1])), offer: null, rng: seed | 0, t: 0, status: 'play', salt: lv.salt, barrel: CFG.barrel, kegs: Array(ROWS).fill(true),
+      ...(loan && { loan }), v: VERSION, seed, level, mode, beat: {}, made: {}, kit, day, deck: deck ? [...new Set(deck)].filter(k => CFG.jars[k]).slice(0, Math.max(CFG.deck.slots, lv.jars.length)) : [...lv.jars], twist, odds: Object.assign({}, CFG.modes[mode].odds, ...twist.map(k => CFG.twists[k])), tricks: { ...tricks }, home: Object.fromEntries(Object.keys(CFG.home).map(k => [k, Math.min(CFG.home[k].price.length, Math.max(0, built[k] | 0))]).filter(q => q[1])), offer: null, rng: seed | 0, t: 0, status: 'play', salt: lv.salt, barrel: CFG.barrel, kegs: Array(ROWS).fill(true),
       jars: Array(ROWS * SPAN).fill(null), mold: Array(ROWS * SPAN).fill(null), holes: Array(ROWS * SPAN).fill(null), drifts: Array(ROWS * SPAN).fill(null), wind: { warn: 0, t: 0, way: 1 }, dim: !!lv.dark || twist.includes('dark'), lamp: lv.yard || lv.dark || twist.includes('dark') ? lantern() : null, night: 0, dawn: 0,
       foes: [], shots: [], lobs: [], rolls: [], pools: [], queue: [], next: 0, id: 1, storm: 0, warn: 0, logs: lv.logs || 0, heat: 0, events: [],
       score: 0, series: 0, hot: 0,
@@ -503,19 +511,6 @@
       return other?.kind === partner && !other.ice;
     });
   }
-  function trial() {
-    const g = create({level: CFG.levels.findIndex(l => l.id === 'cab'), seed: 404,
-      deck: ['tomato','onion','clove','cab','cuke','dill']});
-    g.trial = true; g.salt = 625;
-    g.queue = [];
-    for (let i=0; i<5; i++) {
-      const r = [2,1,3,0,4][i];
-      for (let j=0; j<3; j++) g.queue.push({t: 3+i*6+j*1.1, row:r, kind:'spore'});
-    }
-    g.queue.push({t:36, wave:true, row:2});
-    for (let i=0; i<15; i++) g.queue.push({t:39+i*1.5, row:i%5, kind:i%3 === 0 ? 'frost' : 'spore'});
-    return g;
-  }
 
   // «Последний рассол»: на поле уже стоят зрелые банки, сами они молчат. Две волны надо пережить тремя вскрытиями, не пустив к бочкам никого
   function puzzle(i = 0) {
@@ -540,7 +535,6 @@
   // Новая банка на клетке. С хитростью она сразу второго уровня, но соль за первую закатку не вернётся: её и не тратили
   function fill(g, kind, r, c, lv) { const jar = g.jars[idx(r, c)] = { id: g.id++, kind, lv, age: 0, rot: 0, hp: 0, cd: CFG.jars[kind].salt ? CFG.jars[kind].every : 0.4, hurt: 0, ice: 0, ...(lv > 1 && { gift: true }) }; jar.hp = full(g, jar); }
 
-  const lend = (g, jar, what) => { if (g.loan && jar.kind === g.loan) g.lent[what] = (g.lent[what] || 0) + 1; };
 
   function place(g, kind, r, c) {
     const why = canPlace(g, kind, r, c);
@@ -580,7 +574,7 @@
     g.salt -= upCost(g, jar.kind, jar.lv);
     jar.lv++; jar.age = 0; jar.rot = 0; jar.hp = full(g, jar); if (!spec(jar).salt) jar.cd = 0.4;
     area(g, r, c, (g.tricks.clap || 0) * CFG.tricks.clap.damage, CFG.clap * (1 + trick(g, 'clap')));
-    g.stats.raised++; lend(g, jar, 'raised'); if (jar.lv === 3) {
+    g.stats.raised++; if (jar.lv === 3) {
       g.stats.crowned++;
       if (jar.kind === 'cuke') g.stats.kings = (g.stats.kings || 0) + 1;
     }
@@ -610,7 +604,7 @@
     const jar = g.jars[idx(r, c)], salt = refund(g, jar), len = CFG.brine.len[jar.lv - 1] * (has(g, 'ladle') || { len: 1 }).len, o = spec(jar).open, k = CFG.open.power[jar.lv - 1] * (1 + 0.15 * bonus) * (1 + trick(g, 'brew') + home(g, 'brine')), reach = CFG.open.reach[jar.lv - 1], n = Math.floor(reach);
     g.combo = { t:g.t, n:chain };
     const before = g.stats.opened;
-    g.salt += salt; g.stats.peak = Math.max(g.stats.peak || 0, Math.floor(g.salt)); g.stats.earned += salt; const nth = ++g.stats.opened; lend(g, jar, 'opened');
+    g.salt += salt; g.stats.peak = Math.max(g.stats.peak || 0, Math.floor(g.salt)); g.stats.earned += salt; const nth = ++g.stats.opened;
     g.jars[idx(r, c)] = null;
     g.pools.push({ id: g.id++, r, c, n, kind: jar.kind, t: len, len });
     area(g, r, c, o.damage * k, o.push && o.push * (0.7 + jar.lv * 0.3), reach, true);
@@ -1066,7 +1060,7 @@
     return g;
   }
 
-  const api = { opening, trial, puzzle, paired, comboLeft, restore, outside, fuse, recipes, pool, daily, draw, take, trick, plan, full, ROWS, LEFT, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, melts, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx, rowOf, colOf };
+  const api = { opening, road, puzzle, paired, comboLeft, restore, outside, fuse, recipes, pool, daily, draw, take, trick, plan, full, ROWS, LEFT, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, melts, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx, rowOf, colOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Rassol = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
