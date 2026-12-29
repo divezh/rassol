@@ -2,7 +2,7 @@
 <html lang="ru" data-build="">
 <head>
 <meta charset="utf-8">
-<title>Рассол: защита погреба</title>
+<title>0.3 · Бабушкина книга · Рассол: защита погреба</title>
 <meta name="description" content="Погреб под землёй, заснеженный двор над ним, и к бочкам лезут гости. Расставляй живые банки, закатывай их до короны или вскрывай врагам под нос.">
 <meta property="og:type" content="website"><meta property="og:locale" content="ru_RU"><meta property="og:url" content="https://divezh.github.io/rassol/">
 <meta property="og:title" content="Рассол: защита погреба"><meta property="og:description" content="Погреб под землёй, заснеженный двор над ним, и к бочкам лезут гости. Расставляй живые банки, закатывай их до короны или вскрывай врагам под нос.">
@@ -200,6 +200,79 @@ input,textarea{font:inherit;color:inherit;-webkit-user-select:text;user-select:t
 @media(max-width:700px){.deal{grid-template-columns:1fr;gap:10px}.deal button{display:grid;grid-template-columns:74px minmax(0,1fr);gap:2px 12px;padding:10px 18px 11px 12px;text-align:left}.deal img{width:74px;height:74px;grid-row:1/4}.deal b{font-size:21px;align-self:end}.deal span{font-size:14px}.deal small{right:14px;top:-13px}.orders:not(.page){grid-template-columns:1fr;gap:7px}}
 @media(max-height:460px){#orders,#daily{top:74px}.deal{gap:10px;margin:2px 0 8px}.deal button{padding:9px 10px;gap:2px}.deal img{width:56px;height:56px}.deal b{font-size:18px}.deal span{font-size:12.5px}.orders:not(.page){margin-top:6px;gap:4px 14px}.orders li{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.deal button,.who.new{animation:none}}
+.sheet.album{width:min(920px,100%);font:18px/1.4 Georgia,serif;color:var(--ink)}
+#book{--line:#784c2838}
+#book nav,.turn{display:flex;align-items:center;justify-content:center;gap:6px}
+#book nav button,.turn button,.inkbtn,.medalLink{background:var(--plank) center/100% 100%;color:#ffebc2;text-shadow:0 2px 3px #311407;font:20px/1.1 var(--hand);padding:13px 22px}
+#book nav button[aria-pressed=true],.inkbtn,.medalLink{background:var(--gold) center/100% 100%;color:var(--ink);text-shadow:none}
+.leaves{display:grid;grid-template-columns:1fr 1fr;background:#613122;border:7px solid #64351f;box-shadow:0 8px 0 #371c11,0 14px 36px #000b;border-radius:13px}
+.leaf{padding:28px;display:flex;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(ellipse,#fff2d6,#ead3a9);border-radius:6px 18px 10px 6px;box-shadow:inset -14px 0 22px -10px #52260899,inset 0 0 0 3px #b78a5466}
+article.leaf{border-radius:18px 6px 6px 10px;box-shadow:inset 14px 0 22px -10px #52260899,inset 0 0 0 3px #b78a5466;background:repeating-linear-gradient(transparent 0 26px,#83562816 26px 27px),radial-gradient(ellipse,#fff3d8,#ebd4a8)}
+#book h2,#book h3{font:clamp(24px,3vw,34px)/1.1 var(--hand);color:var(--red);margin:6px 0 14px;text-shadow:none}
+#book p{font:17px/1.36 Georgia,serif;margin:5px 0;text-align:left;width:100%}
+#book strong,#book small,#book em{color:#753c21}
+#book em{display:block;width:100%;margin:4px 0 12px}
+#book .bar{max-width:240px;margin:7px auto 0}
+.portraits{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:12px 0}
+.portraits button{position:relative;border:2px dashed var(--line);border-radius:50%;justify-self:center;width:min(100%,86px);aspect-ratio:1}
+.portraits button[aria-pressed=true],.portraits button:hover{background:#ffd281;border:2px solid var(--red);box-shadow:0 2px 6px #4c240f55}
+.portraits img{width:90%;height:90%;object-fit:contain;vertical-align:middle}
+.portraits b{position:absolute;right:0;bottom:0;background:#465e24;color:#fff2c2;border-radius:50%;width:24px}
+#book .dim{filter:sepia(1);opacity:.58}
+#book .drawing{width:120px;height:120px;object-fit:contain;filter:drop-shadow(0 5px 4px #43251444)}
+.ally,.prize{display:flex;align-items:center;justify-content:center;gap:10px;font:21px/1.2 var(--hand);margin:8px 0}
+.ally img,.prize img,.medalLink img{width:54px;height:54px;object-fit:contain;vertical-align:middle}
+.prize,.taskline strong{color:#ffc970}
+.turn{margin-top:16px}.turn button{font-size:22px}
+#mission{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;top:calc(100% + 7px);padding:4px 16px 6px;background:var(--strip) center/100% 100%;color:var(--ink);font:16px/1.15 var(--hand);pointer-events:none}
+#mission[hidden]{display:none}
+#profile .seal{position:absolute;left:3px;bottom:2px;width:35px;height:35px;background:var(--gold) center/contain no-repeat;border-radius:50%;box-shadow:0 1px 4px #402616}
+#profile:has(.seal){isolation:isolate}
+@media(max-width:1180px) and (min-height:761px),(max-width:1000px) and (min-height:461px){#profile:has(.seal){position:relative}}
+@media(max-width:950px){.poster .go .gear{padding:10px 14px;font-size:19px}}
+@media(max-width:700px),(max-height:500px){
+#panel.album{padding:6px}
+#book nav button{font-size:clamp(13px,3.6vw,18px);padding:11px 6px}
+#book nav{gap:2px}
+.leaf{padding:12px}.leaves{border-width:4px}
+#book h2,#book h3{font-size:22px;margin:4px 0}
+#book p,#book em{font-size:15px;margin:4px 0}
+#book .drawing{width:74px;height:74px}
+.portraits{grid-template-columns:repeat(4,1fr);gap:3px;margin:5px 0}
+.portraits button{max-width:58px}
+.turn{margin-top:9px}.turn button{padding:10px 18px;font-size:18px}
+#mission{font-size:13px}
+.poster .go .gear{padding:8px 12px}
+}
+@media(max-width:600px){
+.leaves{display:block}.leaf,article.leaf{border-radius:5px;box-shadow:inset 0 0 14px #82513055}
+.portraits{grid-template-columns:repeat(5,1fr)}.portraits button{max-width:48px}
+.leaf{padding:7px 12px}.leaf small{font-size:13px}
+#book .drawing{width:64px;height:64px}
+}
+@media(max-height:460px){.portraits button{max-width:48px}#book .drawing{width:55px;height:55px}#book .turn{margin-top:7px}
+#book nav button,.turn button{padding:8px 12px}
+#book .leaf{padding:6px 12px}#book p{font-size:14px;line-height:1.18;margin:2px 0}
+#book article.leaf{display:block;text-align:left}
+#book .drawing{float:right;margin:0 0 0 6px}
+#book h3{font-size:19px}#book .ally img{width:34px;height:34px}
+#book .ally{font-size:16px;margin:3px}
+.poster .go .main{width:min(196px,calc(100vw - 630px));min-width:115px}
+.poster .go .gear{padding:6px 9px}
+}
+
+@media(max-height:460px) and (max-width:850px){
+.poster .who{width:24%;grid-template-columns:38px 1fr;gap:4px;padding:6px 12px 7px 8px}
+.poster .who img{width:38px;height:42px}.poster .who b{font-size:16px}
+.poster .go .main{width:calc(48vw - 152px);font-size:19px;padding:4px}
+.poster .go{gap:4px}.poster .go .gear{padding:6px}
+}
+@media(max-width:700px) and (min-height:461px){
+.poster .go .gear{font-size:16px;padding:9px;gap:4px;min-height:44px}
+.poster .go{gap:6px}
+}
+@media(max-width:520px){#mission{left:0;transform:none;font-size:12px}}
+#book .portraits button:not([aria-pressed=true]):hover{background:#f6d797;border-color:#9d7048}
 </style>
 </head>
 <body>
@@ -211,7 +284,7 @@ input,textarea{font:inherit;color:inherit;-webkit-user-select:text;user-select:t
     <div class="stat" title="Соль"><img src="assets/ui/salt.webp" alt=""><span id="salt" aria-label="Соль">200</span></div>
     <div class="stat" title="Целые бочки"><img src="assets/ui/barrel.webp" alt=""><span id="barrel" aria-label="Целые бочки">5</span></div>
     <button class="stat" id="stoke" title="Подкинуть полено, клавиша F" aria-label="Подкинуть полено в печь" hidden><img src="assets/ui/logs.webp" alt=""><span id="logs">1</span></button>
-    <div id="wave" role="progressbar" aria-label="Ход уровня" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div><span id="marks"></span><b id="nights" hidden></b></div>
+    <div id="wave" role="progressbar" aria-label="Ход уровня" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div><span id="marks"></span><span id="mission" hidden></span><b id="nights" hidden></b></div>
     <div id="score" title="Очки"><small>очки</small><b id="points">0</b><em id="times" aria-hidden="true">×1</em></div>
     <div class="tools">
       <button id="pause" aria-label="Пауза" aria-pressed="false"><svg viewBox="0 0 22 22"><path d="M5 3h4v16H5zM13 3h4v16h-4z"/></svg></button>

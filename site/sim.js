@@ -344,7 +344,7 @@
       foes: [], shots: [], lobs: [], rolls: [], pools: [], queue: [], next: 0, id: 1, storm: 0, warn: 0, logs: lv.logs || 0, heat: 0, events: [],
       score: 0, series: 0, hot: 0,
       cat: lv.cat && !twist.includes('catless') ? { on: false, nap: CFG.cat.first, r: 0, x: 0, met: [], n: 0 } : null, broom: 0,
-      stats: { placed: 0, opened: 0, raised: 0, crowned: 0, burst: 0, eaten: 0, killed: 0, earned: 0, cleaned: 0, salted: 0, pickled: 0, stoked: 0, frozen: 0, stolen: 0, returned: 0, chain: 0, lamplit: 0, blown: 0, plugged: 0, crawled: 0, runs: 0, paw: 0, caught: 0, series: 0, crushed: 0, melted: 0, nicked: 0, tricks: 0, thawed: 0, leapt: 0, bent: 0, spilled: 0 },
+      stats: { cukes: 0, kings: 0, peak: 0, catKills: 0, placed: 0, opened: 0, raised: 0, crowned: 0, burst: 0, eaten: 0, killed: 0, earned: 0, cleaned: 0, salted: 0, pickled: 0, stoked: 0, frozen: 0, stolen: 0, returned: 0, chain: 0, lamplit: 0, blown: 0, plugged: 0, crawled: 0, runs: 0, paw: 0, caught: 0, series: 0, crushed: 0, melted: 0, nicked: 0, tricks: 0, thawed: 0, leapt: 0, bent: 0, spilled: 0 },
     };
     g.salt += home(g, 'salt'); g.hoop = home(g, 'hoop');
     if (has(g, 'sack')) g.salt += CFG.shelf.things.sack.salt;
@@ -472,6 +472,7 @@
     g.salt -= CFG.jars[kind].cost;
     fill(g, kind, r, c, g.tricks.ready && topOf(g) > 1 ? 2 : 1);
     g.stats.placed++;
+    if (kind === 'cuke') g.stats.cukes = (g.stats.cukes || 0) + 1;
     emit(g, 'place', { r, c, kind });
     if (g.holes[idx(r, c)]) plug(g, r, c, 'jar');
     return '';
@@ -498,7 +499,10 @@
     g.salt -= upCost(g, jar.kind, jar.lv);
     jar.lv++; jar.age = 0; jar.rot = 0; jar.hp = full(g, jar); if (!spec(jar).salt) jar.cd = 0.4;
     area(g, r, c, (g.tricks.clap || 0) * CFG.tricks.clap.damage, CFG.clap * (1 + trick(g, 'clap')));
-    g.stats.raised++; if (jar.lv === 3) g.stats.crowned++;
+    g.stats.raised++; if (jar.lv === 3) {
+      g.stats.crowned++;
+      if (jar.kind === 'cuke') g.stats.kings = (g.stats.kings || 0) + 1;
+    }
     emit(g, 'raise', { r, c, kind: jar.kind, lv: jar.lv });
     return '';
   }
@@ -516,7 +520,7 @@
     if (why) return why;
     const jar = g.jars[idx(r, c)], salt = refund(g, jar), len = CFG.brine.len[jar.lv - 1] * (has(g, 'ladle') || { len: 1 }).len, o = spec(jar).open, k = CFG.open.power[jar.lv - 1] * (1 + trick(g, 'brew') + home(g, 'brine')), reach = CFG.open.reach[jar.lv - 1], n = Math.floor(reach);
     const before = g.stats.opened;
-    g.salt += salt; g.stats.earned += salt; const nth = ++g.stats.opened;
+    g.salt += salt; g.stats.peak = Math.max(g.stats.peak || 0, Math.floor(g.salt)); g.stats.earned += salt; const nth = ++g.stats.opened;
     g.jars[idx(r, c)] = null;
     g.pools.push({ id: g.id++, r, c, n, kind: jar.kind, t: len, len });
     area(g, r, c, o.damage * k, o.push && o.push * (0.7 + jar.lv * 0.3), reach, true);
@@ -716,7 +720,7 @@
   const canCat = g => (g.status !== 'play' || !g.cat ? 'no' : g.cat.on ? 'busy' : g.cat.nap > 0 ? 'nap' : '');
   function cat(g, r) {
     const why = r >= 0 && r < ROWS ? canCat(g) : 'no'; if (why) return why;
-    Object.assign(g.cat, { on: true, r, x: -0.8, met: [], n: 0, nap: CFG.cat.nap * (has(g, 'cream') || { nap: 1 }).nap * (1 - trick(g, 'mint') - home(g, 'cat')) }); g.stats.runs++; emit(g, 'cat', { r }); return '';
+    Object.assign(g.cat, { on: true, r, x: -0.8, met: [], n: 0, kills: 0, nap: CFG.cat.nap * (has(g, 'cream') || { nap: 1 }).nap * (1 - trick(g, 'mint') - home(g, 'cat')) }); g.stats.runs++; emit(g, 'cat', { r }); return '';
   }
   // Кот бежит слева направо и цепляет каждого по разу. Мелочь сбивает, крота и сороку ловит, йети останавливает взглядом, об ежа колется, а сквозняка не замечает
   function stepCat(g, dt) {
@@ -729,6 +733,10 @@
       if (how === 'ouch') { k.on = false; break; }
       g.stats.paw = Math.max(g.stats.paw, ++k.n);
       if (how === 'stare') f.dizzy = C.stare; else if (how === 'catch') { f.under = false; f.high = 0; g.stats.caught++; hit(g, f, 9999); } else { hit(g, f, C.hit); shove(f, C.push); f.dizzy = C.dizzy; f.spot = C.spot; }
+      if (f.hp <= 0) {
+        k.kills = (k.kills || 0) + 1;
+        g.stats.catKills = Math.max(g.stats.catKills || 0, k.kills);
+      }
     }
     if (k.x > COLS + 0.6) k.on = false;
     if (!k.on) emit(g, 'home', { r: k.r, x: k.x, n: k.n });
@@ -742,6 +750,7 @@
     for (let r = 0; r < ROWS; r++) if (g.kegs[r] && (best < 0 || Math.abs(r - f.row) < Math.abs(best - f.row))) best = r;
     if (!CFG.foes[f.kind].boss && best >= 0 && g.hoop > 0) { g.hoop--; emit(g, 'hoop', { r: best }); return; }
     if (CFG.foes[f.kind].boss) { g.kegs.fill(false); g.barrel = 0; } else if (best >= 0) { g.kegs[best] = false; g.barrel--; }
+    g.lastLeak = { kind: f.kind, row: f.row, at: Math.floor(g.t) };
     emit(g, 'leak', { r: best < 0 ? f.row : best });
   }
 
@@ -883,6 +892,7 @@
       else { spawn(g, q.kind, q.row, COLS + (CFG.foes[q.kind].boss ? 1 : 0), q.kind === 'mole' ? { under: true, exit: CFG.dig.from + Math.floor(rnd(g) * (CFG.dig.to - CFG.dig.from + 1)) } : q.log && { log: true }); if (q.kind === 'mole') emit(g, 'mole', { r: q.row }); if (CFG.foes[q.kind].boss) { if (CFG.levels[g.level].dusk) { g.lamp = lantern(); g.dim = true; } emit(g, 'boss', { kind: q.kind }); } if (q.log) emit(g, 'carrier', { r: q.row }); }
     }
     stepJars(g, dt); stepShots(g, dt); stepToss(g, dt); if (g.cat) stepCat(g, dt); stepFoes(g, dt); stepHoles(g, dt); stepMold(g, dt); if (outside(g)) stepDrifts(g, dt);
+    g.stats.peak = Math.max(g.stats.peak || 0, Math.floor(g.salt));
     if (g.barrel <= 0) { g.barrel = 0; g.status = 'lost'; emit(g, 'end', {}); }
     else if (g.next >= g.queue.length && !g.foes.length && !g.holes.some(Boolean) && !CFG.levels[g.level].endless) { g.status = 'won'; emit(g, 'end', {}); }
   }

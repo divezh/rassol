@@ -73,6 +73,34 @@
   // Имя без переводов строк и невидимых знаков
   const tidy = name => String(name ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, NAME);
 
+  // Печати остаются в книге навсегда. Условия проверяем после подсчёта крышек.
+  const stamps = {
+    garden: ['Огуречный магнат', 'Выиграй, ставя только огурцы.', 'cuke'],
+    salt: ['Соль земли', 'Собери в запасе 2 000 соли за один бой.', 'salt'],
+    chain: ['Ни капли мимо', 'Засоли 15 врагов одной серией.', 'ladle'],
+    cellar: ['Бабушкина гордость', 'Собери все 45 крышек сюжетных ночей погреба.', 'keg'],
+    cat: ['Котострофа', 'Пусть кот одолеет 10 врагов за один забег.', 'cat.run'],
+    last: ['Последняя банка', 'Выиграй с одной бочкой и одной банкой на поле.', 'cab'],
+    sealed: ['Не трогай, это на Новый год', 'Выиграй, ни разу не вскрыв банку.', 'adj'],
+    king: ['Царь-огурец', 'За бой доведи пять огурцов до короны.', 'crown']
+  };
+  function collect(p, CFG, g) {
+    const s = g?.stats, won = g?.status === 'won';
+    const met = {
+      garden: won && s.placed > 0 && s.placed === s.cukes,
+      salt: Math.max(s?.peak || 0, g?.salt || 0) >= 2000,
+      chain: p.sum.series >= 15,
+      cellar: CFG.levels.every(l => l.yard || l.endless || p.lids[l.id] === 7),
+      cat: s?.catKills >= 10,
+      last: won && g.barrel === 1 && g.jars.filter(Boolean).length === 1,
+      sealed: won && !s.opened,
+      king: s?.kings >= 5
+    };
+    const fresh = Object.keys(stamps).filter(k => met[k] && !p.stamps.includes(k));
+    p.stamps.push(...fresh);
+    return fresh;
+  }
+
   // Из старого сохранения или чужого кода собирает исправный профиль, всё незнакомое отбрасывает
   function clean(raw, CFG) {
     const q = obj(raw), p = { v: 3, era: int(q.era), name: tidy(q.name), face: 'cuke', points: int(q.points), lids: {}, best: {}, kit: [], deck: [], home: { n: 0 }, sum: {}, day: { on: '', best: 0, won: '', run: 0, most: 0 }, orders: { done: 0, next: 0, last: '', list: [] } };
@@ -86,6 +114,9 @@
     const d = obj(q.day), o = obj(q.orders); for (const k of ['on', 'won']) if (DATE.test(d[k])) p.day[k] = d[k]; for (const k of ['best', 'run', 'most']) p.day[k] = int(d[k]);
     p.orders.done = int(o.done); p.orders.next = int(o.next); if (typeof o.last === 'string' && Object.hasOwn(ORDERS, o.last)) p.orders.last = o.last;
     for (const w of Array.isArray(o.list) ? o.list : []) if (p.orders.list.length < ORDER.slots && typeof obj(w).k === 'string' && Object.hasOwn(ORDERS, w.k) && !p.orders.list.some(z => z.k === w.k)) p.orders.list.push({ k: w.k, n: Math.max(1, int(w.n)), have: int(w.have), pay: Math.min(ORDER.pay + ORDER.more * ORDER.most, int(w.pay)) });
+    p.stamps = Object.keys(stamps).filter(k => Array.isArray(q.stamps) && q.stamps.includes(k));
+    collect(p, CFG);
+    p.stamp = p.stamps.includes(q.stamp) ? q.stamp : '';
     refill(p); return p;
   }
 
@@ -106,7 +137,7 @@
       const lids = (p.lids[lv.id] || 0) | S.lids(g).reduce((m, on, i) => m | (on ? 1 << i : 0), 0); if (lids) p.lids[lv.id] = lids;
     }
     p.orders.list = orders.filter(o => o.now < o.n).map(({ k, n, now, pay }) => ({ k, n, have: now, pay })); if (ready.length) { p.orders.last = ready[ready.length - 1].k; p.orders.done += ready.length; } refill(p);
-    return { ...q, all: q.sum + q.orders + q.day, list: orders, recipes: known(p, S.CFG).filter(k => !knew.includes(k)), had, top, was, now: rank(p.points) };
+    return { ...q, fresh: collect(p, S.CFG, g), all: q.sum + q.orders + q.day, list: orders, recipes: known(p, S.CFG).filter(k => !knew.includes(k)), had, top, was, now: rank(p.points) };
   }
 
   // Ремонт погреба. Очки для звания не убывают: свободные считаются как разница с потраченным. home.n растёт с каждой переделкой, по нему видно, чья копия новее
@@ -121,6 +152,8 @@
   function merge(a, b) {
     if (a.era !== b.era) return structuredClone(a.era > b.era ? a : b);
     const p = structuredClone(a), rise = (x, y) => { for (const k of Object.keys(y)) x[k] = Math.max(x[k] || 0, y[k]); };
+    p.stamps = [...new Set([...a.stamps, ...b.stamps])];
+    p.stamp = a.stamp || b.stamp;
     p.points = Math.max(a.points, b.points); rise(p.best, b.best); rise(p.sum, b.sum);
     for (const k of Object.keys(b.lids)) p.lids[k] = (p.lids[k] || 0) | b.lids[k];
     if (b.name) p.name = b.name; if (b.points >= a.points) p.face = b.face; if (!p.kit.length) p.kit = [...b.kit]; if (!p.deck.length) p.deck = [...b.deck]; if (b.home.n > a.home.n) p.home = { ...b.home };
@@ -135,7 +168,7 @@
     try { const raw = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(code.slice(PREFIX.length)), c => c.charCodeAt(0)))); return raw && typeof raw === 'object' && !Array.isArray(raw) ? clean(raw, CFG) : null; } catch { return null; }
   }
 
-  const api = { paid, purse, price, build, unbuild, known, ORDERS, ORDER, got, run, RANKS, NAME, rank, faces, tidy, clean, add, merge, pack, unpack };
+  const api = { stamps, paid, purse, price, build, unbuild, known, ORDERS, ORDER, got, run, RANKS, NAME, rank, faces, tidy, clean, add, merge, pack, unpack };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RassolProfile = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

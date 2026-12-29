@@ -163,5 +163,47 @@ let [g,f,e]=crash(g=>put(g,'cuke',2,3,1));ok('санки врезаются в �
 {const g=yard();put(g,'cuke',2,3,1);S.spawn(g,'finch',2,6);g.foes[0].hp=1e4;const e=run(g,12);ok('снегирь морозит первую банку',e.some(q=>q.type==='bomb'&&q.ok&&q.jar)&&g.stats.frozen===1);const h=yard();S.carry(h,2,3);run(h,1.5);put(h,'cuke',2,3,1);S.spawn(h,'finch',2,6);h.foes[0].hp=1e4;const e2=run(h,12);ok('у жаровни снежок тает на лету',e2.some(q=>q.type==='bomb'&&!q.ok)&&!h.stats.frozen)}
 {const g=yard();S.spawn(g,'kara',2,8);const f=g.foes[0],hp=f.hp,A=f.armor;f.x=6;put(g,'cuke',2,2,1);run(g,2);ok('доспех Карачуна держит дольки',f.hp===hp&&f.armor<A&&A-f.armor<30,A-f.armor);f.armor=10;f.x=3;S.open(g,2,2);const e=run(g,.3);ok('рассол ломает доспех, и Карачун оглушён',!f.armor&&f.dizzy>2&&e.some(q=>q.type==='shatter'))}
 {ok('вызов дня бывает только в погребе',Array.from({length:200},(_,i)=>S.daily(new Date(Date.UTC(2027,0,1+i)).toISOString().slice(0,10)).level).every(l=>!CFG.levels[l].yard))}
+// Бабушкина книга
+{
+  const p=P.clean({},CFG), g=mk();
+  ok('старый профиль начинает с пустой книги печатей', !p.stamps.length && !p.stamp);
+  S.place(g,'cuke',1,2);
+  g.barrel=1; g.status='won';
+  const earned=P.add(p,g,S).fresh;
+  ok('за один бой открываются сразу три печати',earned.length===3 && ['garden','last','sealed'].every(k=>earned.includes(k)));
+  ok('повтор не выдаёт те же награды',!P.add(p,g,S).fresh.length);
+  p.stamp='garden';
+  const q=P.unpack(P.pack(p),CFG);
+  ok('код переноса сохраняет выбранную печать',q.stamp==='garden' && q.stamps.length===3);
+  const r=P.clean({stamps:['cat','cat','constructor'],stamp:'salt'},CFG);
+  ok('дубли, чужие ключи и закрытая печать отброшены',r.stamps.length===1 && !r.stamp);
+  ok('при слиянии остаются обе коллекции',P.merge(q,r).stamps.length===4);
+  const old=P.clean({sum:{series:15},lids:Object.fromEntries(CFG.levels.filter(l=>!l.yard&&!l.endless).map(l=>[l.id,7]))},CFG);
+  ok('серия и сюжетные крышки зачтены задним числом',old.stamps.includes('chain') && old.stamps.includes('cellar'));
+}
+{
+  const p=P.clean({},CFG),g=mk();
+  S.place(g,'cuke',1,2);S.place(g,'cab',1,3);g.status='won';
+  ok('вторая разновидность банки мешает огуречному достижению',!P.add(p,g,S).fresh.includes('garden'));
+  const h=mk();h.salt=2000;run(h,.1);h.salt=1;
+  for(let i=0;i<5;i++){put(h,'cuke',i,2,2);h.salt=700;S.raise(h,i,2)}
+  h.status='lost';
+  const stamps=P.add(p,h,S).fresh;
+  ok('при поражении учтены пик соли и пять корон',stamps.includes('salt') && stamps.includes('king'));
+}
+{
+  const g=mk('cat');g.cat.nap=0;
+  for(let i=0;i<10;i++)foe(g,'spore',1,4+i*.1).hp=1;
+  foe(g,'spore',1,6).hp=999;
+  S.cat(g,1);run(g,2);
+  ok('Котострофа считает только побеждённых за забег',g.stats.catKills===10 && g.stats.paw===11 && P.add(P.clean({},CFG),g,S).fresh.includes('cat'));
+  g.cat.nap=0;S.cat(g,1);
+  ok('новый забег начинается с нуля',g.cat.kills===0 && g.stats.catKills===10);
+}
+{
+  const g=mk();g.kegs[1]=false;g.barrel=4;foe(g,'spore',1,CFG.gate-.1);run(g,.2);
+  ok('в отчёте ряд прорыва, даже если ближайшая бочка в соседнем',g.lastLeak?.row===1 && g.lastLeak.kind==='spore');
+}
+
 console.log(bad?`ИТОГ: ${bad} провалов`:'ИТОГ: все правила на месте');
 if(bad)process.exitCode=1; // чтобы упавшая проверка остановила выкладку

@@ -19,7 +19,7 @@ const FOES = {
   spore: 'Обычная плесень. Медленно идёт к бочкам и грызёт всё на пути.',
   frost: 'Раненный наполовину, срывается на бег и сносит первую банку. Удар держит только капуста, а в луже рассола он поскользнётся.',
   spiky: 'От ледяных иголок кружочки отскакивают. Лёд колют хрен и вскрытие, а жар печи его топит.',
-  bee: 'Летит к бочкам выше кружочков и капусты. Сбивает её только укроп.',
+  bee: 'Летит к бочкам выше кружочков и капусты. Укроп собьёт её, а квас достанет навесом.',
   puff: 'Лопается на двух плесневиков в соседних рядах. Если погибнет в рассоле, не лопнет.',
   ghost: 'Летит выше кружочков и замораживает банки. Сбивает его укроп, а рядом со сбитнем он не страшен.',
   magpie: 'Пикирует на самую прокачанную банку, срывает корону и улетает. Собьёшь по дороге, корона вернётся. Помогают укроп и вскрытие рядом.',
@@ -232,7 +232,7 @@ function react(e) {
   if (e.type === 'theft') toast(['', 'Крышка украдена!', 'Шарф украден!', 'Корона украдена!'][e.lv] + ' Сбей сороку, пока не улетела.', 'big', 2600);
   if (e.type === 'returned') fly(e.r, e.c + 0.5, e.lv === 3 ? 'Корона дома!' : 'Вернулось!');
   if (e.type === 'stolen') toast('Улетела с добычей. Держи укроп поближе к коронам.', '', 3600);
-  if (e.type === 'boss') { toast(e.kind === 'kara' ? 'Карачун вышел из леса!' : g.dim ? 'Хозяин зимы рявкнул, и свет погас!' : 'Хозяин зимы проснулся!', 'big', 3000); scene(2600); if (g.lamp) hinted.carry = 1; if (e.kind === 'kara') setTimeout(() => mode === 'play' && once('armor', 'Голубая полоска над ним это доспех. Плавь его рассолом и огнём, остальное почти не берёт.', 6500), 3400); }
+  if (e.type === 'boss') { toast(lvTaskHint() || (e.kind === 'kara' ? 'Карачун вышел из леса!' : g.dim ? 'Хозяин зимы рявкнул, и свет погас!' : 'Хозяин зимы проснулся!'), 'big', 3000); scene(2600); if (g.lamp) hinted.carry = 1; if (e.kind === 'kara') setTimeout(() => mode === 'play' && once('armor', 'Голубая полоска над ним это доспех. Плавь его рассолом и огнём, остальное почти не берёт.', 6500), 3400); }
   if (e.type === 'carry') hinted.carry = 1;
   if (e.type === 'blown') once('blown', g.storm > 0 ? 'Метель задула фонарь. Подкинь полено, и метель уйдёт.' : 'Сквозняк задул фонарь! Перевесь его в сторону, и он загорится снова.', 5500);
   if (e.type === 'mole') once('mole', 'Земля шевелится: крот роет ход. Вскрой банку над бугром, и рассол выгонит его наверх.', 5500);
@@ -280,6 +280,14 @@ function hud() {
   if (g.cat) { // кот: спит, готов бежать или уже бежит
     const look = g.cat.on ? 'run' : g.cat.nap > 0 ? 'nap' : 'ready'; put('cat-nap', look === 'nap' ? Math.ceil(g.cat.nap) : '');
     if (shown.cat !== look) { shown.cat = look; const e = $('card-cat'); e.className = 'card cat ' + look; e.firstChild.src = pics['cat.' + look]; if (look !== 'ready' && pick === 'cat') choose(jarPick); }
+  }
+  $('mission').hidden = mode !== 'play';
+  if (mode === 'play') {
+    const label = progressText();
+    if (shown.mission !== label) {
+      put('mission', label);
+      $('mission').style.color = label.startsWith('✕') ? '#972310' : label.startsWith('✓') ? '#304c13' : '';
+    }
   }
   count(); if (lv.endless) put('nights', `Ночь ${g.night}`);
   const p = lv.endless ? Math.min(100, Math.round((g.t - g.dawn) / (lv.time + 4) * 100)) : Math.min(100, Math.round(g.t / lv.time * 500) / 5);
@@ -374,10 +382,97 @@ function wing(k) {
   for (const b of $('sheet').querySelectorAll('[data-wing]')) b.setAttribute('aria-selected', b.dataset.wing === k); $('nightlist').className = 'nights ' + k;
   $('nightlist').innerHTML = CFG.levels.map((l, i) => (inWing(i, k) ? `<button data-level="${i}" class="${i === next ? 'next' : mask(i) ? 'won' : ''}"><i style="background-position:${PLACE[l.id].map(v => Math.max(0, Math.min(100, (v - 10) / 0.8))).join('% ')}%"><img src="${pics[ART[l.id]]}" alt=""></i><small>${l.endless ? '' : i >= YARD ? i - YARD + 1 : i + 1}</small><span>${l.name}${l.endless && saved.sum.nights ? `<em class="best">Ночей: ${saved.sum.nights}</em>` : ''}</span>${mask(i) ? caps(mask(i)) : ''}</button>` : '')).join('');
 }
+// Бабушкина книга. Используем те же портреты и правила, что в бою.
+const chapters = { jars: 'Банки', foes: 'Враги', recipes: 'Рецепты', stamps: 'Достижения' };
+const counter = {
+  spore: 'cuke', frost: 'cab', spiky: 'horse', bee: 'dill', puff: 'adj',
+  ghost: 'honey', yeti: 'adj', magpie: 'cat', mole: 'cat', snowman: 'adj',
+  mouse: 'cat', goat: 'cab', sled: 'cab', finch: 'dill', kara: 'adj'
+};
+const notes = {
+  mush: 'Поставь их в тылу за капустой. Чем раньше закатаешь грузди, тем больше соли успеешь собрать.',
+  apple: 'Ставь яблоки во втором, третьем или четвёртом ряду. Под короной они будут бить и по обоим соседним рядам.',
+  kvas: 'Собери толпу перед капустой. Квас сам выберет, куда бросить пробку. Когда враги подойдут вплотную, вскрой его.'
+};
+let bookBack;
+function closeBook() {
+  const backTo = bookBack;
+  bookBack = null;
+  backTo();
+}
+function book(tab = 'jars', key) {
+  if (!bookBack) bookBack = mode === 'pause' ? () => pause(true) : $('name') ? profile : menu;
+  const foe = tab === 'foes', medal = tab === 'stamps', recipePage = tab === 'recipes';
+  const keys = recipePage ? S.recipes : Object.keys(medal ? P.stamps : foe ? CFG.foes : CFG.jars);
+  const k = key || keys[0], name = id => medal ? P.stamps[id][0] : (foe ? CFG.foes : CFG.jars)[id].name;
+  const pic = id => pics[medal ? P.stamps[id][2] : id], has = id => saved.stamps.includes(id);
+  const list = keys.map(id => `<button data-entry="${id}" aria-pressed="${id === k}" aria-label="${name(id)}" title="${name(id)}" class="${medal && !has(id) ? 'dim' : ''}"><img src="${pic(id)}" alt="">${medal && has(id) ? '<b>✓</b>' : ''}</button>`).join('');
+  let body;
+  if (medal) {
+    const progress = k === 'chain' ? `Лучшая серия — ${saved.sum.series} из 15` :
+      k === 'cellar' ? `Крышек в погребе — ${CFG.levels.filter(l => !l.yard && !l.endless).reduce((n,l) => n + [1,2,4].filter(bit => saved.lids[l.id] & bit).length, 0)} из 45` : 'Печать откроется после боя';
+    body = `<p>${P.stamps[k][1]}</p>${has(k) ? `<p>Печать получена!</p><button id="wear" class="inkbtn">${saved.stamp === k ? 'Снять печать' : 'На портрет профиля'}</button>` : `<em>${progress}</em>`}`;
+  } else if (foe) {
+    const f = CFG.foes[k], ally = counter[k];
+    body = `<em>Здоровье ${f.hp} · ${f.pts} очков${f.armor ? ' · Доспех ' + f.armor : ''}</em><p>${FOES[k]}</p>
+      <div class="ally"><img src="${pics[ally]}" alt="">В помощь — ${faceName(ally)}</div>${f.boss ? '<p>Для третьей крышки добей босса, пока он в рассоле.</p>' : ''}`;
+  } else {
+    const jar = CFG.jars[k], need = jar.after, done = saved.orders.done;
+    const unlock = need ? `<em>${done >= need ? 'Рецепт открыт' : `Выполнено заказов ${done} из ${need}${bar(done / need)}`}</em>` : '';
+    body = unlock + (recipePage ? `<p>${ABOUT[k].up[0]}</p><p><strong>Бабушкин совет</strong><br>${notes[k]}</p><button class="inkbtn" data-chapter="jars" data-key="${k}">Про закатку</button>` :
+      ABOUT[k].up.map((line,i) => `<p><strong>${['Поставить','Закатать','До короны'][i]} · ${jar.tiers[i].cost} соли</strong><br>${line}</p>`).join('') + `<p><strong>Вскрыть</strong> · ${ABOUT[k].open}</p>`);
+  }
+  show(`<div id="book" data-tab="${tab}" data-key="${k}">
+    <nav>${Object.entries(chapters).map(([id,t]) => `<button data-chapter="${id}" aria-pressed="${tab === id}">${t}</button>`).join('')}</nav>
+    <div class="leaves"><div class="leaf"><h2>Бабушкина книга</h2><div class="portraits">${list}</div>
+    <small>${medal ? `Печатей ${saved.stamps.length} из ${keys.length}` : recipePage ? `Открыто ${P.known(saved,CFG).length} из ${keys.length}` : `Лист ${keys.indexOf(k)+1} из ${keys.length}`}</small></div>
+    <article class="leaf"><img class="drawing ${medal && !has(k) ? 'dim' : ''}" src="${pic(k)}" alt=""><h3>${name(k)}</h3>${body}</article></div>
+    <div class="turn"><button data-entry="${keys.at(keys.indexOf(k)-1)}" aria-label="Предыдущий лист">←</button><button id="closeBook" class="main">Закрыть книгу</button><button data-entry="${keys[(keys.indexOf(k)+1)%keys.length]}" aria-label="Следующий лист">→</button></div></div>`, 'album');
+}
+function bookClick(b) {
+  const { tab, key } = $('book').dataset;
+  if (b.id === 'closeBook') return closeBook();
+  if (b.id === 'wear') { saved.stamp = saved.stamp === key ? '' : key; store(); book(tab,key); $('wear').focus(); }
+  else if (b.dataset.chapter) book(b.dataset.chapter,b.dataset.key);
+  else if (b.dataset.entry) book(tab,b.dataset.entry);
+  else return;
+  if (b.id !== 'wear') $('book').querySelector('[data-entry][aria-pressed=true]').focus({preventScroll:true});
+}
+
+const taskNames = { raised:'Закатано', salted:'Засолено', lamplit:'На свету', crowned:'Корон', frozen:'Замёрзло', paw:'За забег', eaten:'Сгрызли', plugged:'Нор закрыто', crushed:'Раздавлено', burst:'Лопнуло', stolen:'Украдено', blown:'Погас', chain:'Цепочка', pickled:'Босс в рассоле', thawed:'Сугробов', leapt:'Прыжков', bent:'По ветру', spilled:'Опрокинуто' };
+function lvTaskHint() {
+  if (!opts.hints || CFG.levels[g.level].task?.stat !== 'pickled') return '';
+  return (S.outside(g) ? 'Карачун' : 'Йети') + ' здесь! Для крышки добей его в рассоле.';
+}
+function progressText() {
+  const l = CFG.levels[g.level], t = l.task;
+  if (!t) return `Ночей ${g.night - 1} / ${l.goals.find(n => n >= g.night) || l.goals.at(-1)}`;
+  const n = g.stats[t.stat], limit = t.most !== undefined;
+  const mark = limit ? (n > t.most ? '✕ ' : g.status === 'won' ? '✓ ' : '') : n >= t.least ? '✓ ' : '';
+  return `${mark}${taskNames[t.stat]} ${n}${limit ? ' (макс. ' + t.most + ')' : '/' + t.least}`;
+}
+function taskLine() {
+  const t = CFG.levels[g.level].task;
+  return `<p class="taskline">${t ? t.text : 'Продержись как можно дольше'} · <strong>${progressText()}</strong></p>`;
+}
+function report(q) {
+  const s = g.stats, leak = g.lastLeak, t = CFG.levels[g.level].task;
+  const hint = g.status === 'lost' && leak && Object.hasOwn(FOES, leak.kind) ? `<p>Последний прорыв — ${CFG.foes[leak.kind].name}, ряд ${leak.row+1}, ${leak.at} с. ${FOES[leak.kind]} В помощь — ${faceName(counter[leak.kind])}.</p>` :
+    t?.stat === 'pickled' && !s.pickled ? '<p>Чтобы засолить босса, вскрой банку под ним перед последним ударом.</p>' : '';
+  return `${g.status === 'won' ? '' : taskLine()}${hint}${q.fresh.map(k => `<div class="prize"><img src="${pics[P.stamps[k][2]]}" alt="">Новая печать «${P.stamps[k][0]}»</div>`).join('')}
+    ${q.fresh.length ? '<p class="fine">Выбери печать для портрета в разделе «Достижения».</p>' : ''}
+    <p class="fine">Время боя ${Math.floor(g.t/60)} мин ${Math.floor(g.t%60)} с · Поставлено ${s.placed} · Сгрызли ${s.eaten} · Замёрзло ${s.frozen}</p>`;
+}
+function retry() {
+  g = S.create({ seed: g.seed, level: g.level, kit: g.kit, home: g.home, deck: g.deck });
+  view.reset(); cards(); choose(g.deck[0]); hover = null; start();
+}
+
+
 function menu() {
   mode = 'menu'; tableau(); view.reset(); cards(); choose('cuke'); const next = CFG.levels.findIndex((l, i) => !mask(i) && !l.endless), half = halted();
   show(`<h1><img src="assets/ui/logo.webp" alt="Рассол"></h1><p class="tagline">Погреб глубоко под землёй, наверху зима, и снегом выбило дверь. Отбей бочки, потом выбирайся во двор. Банки можно закатывать до короны или вскрывать врагам прямо под нос.</p>
-    <div class="own">${badge()}${larder()}${jobs()}${today()}</div>${!saved.points && save.where === 'browser' ? '<p class="risk">Уже играл раньше? <button id="safe">Верни профиль</button></p>' : ''}${saved.points > 0 && ['browser', 'file-ask', 'file-off'].includes(save.where) ? `<p class="risk">${save.where === 'browser' ? 'Профиль лежит только в этом браузере.' : 'Профиль сейчас не пишется в файл.'} <button id="safe">Сберечь его</button></p>` : ''}<div class="go">${half ? `<button class="main" id="goon">Продолжить<small>${place(half.g)}</small></button>` : `<button class="main" data-level="${Math.max(next, 0)}">Играть</button>`}<button id="works" class="gear${afford() ? ' due' : ''}" aria-label="Ремонт погреба">${HAMMER}<span>Ремонт</span></button><button id="settings" class="gear" aria-label="Настройки">${GEAR}<span>Настройки</span></button></div>
+    <div class="own">${badge()}${larder()}${jobs()}${today()}</div>${!saved.points && save.where === 'browser' ? '<p class="risk">Уже играл раньше? <button id="safe">Верни профиль</button></p>' : ''}${saved.points > 0 && ['browser', 'file-ask', 'file-off'].includes(save.where) ? `<p class="risk">${save.where === 'browser' ? 'Профиль лежит только в этом браузере.' : 'Профиль сейчас не пишется в файл.'} <button id="safe">Сберечь его</button></p>` : ''}<div class="go">${half ? `<button class="main" id="goon">Продолжить<small>${place(half.g)}</small></button>` : `<button class="main" data-level="${Math.max(next, 0)}">Играть</button>`}<button id="library" class="gear" aria-label="Бабушкина книга" title="Бабушкина книга"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 4Q6 2 11 5V21Q6 18 1 20ZM13 5Q18 2 23 4V20Q18 18 13 21Z"/></svg><span>Книга</span></button><button id="works" class="gear${afford() ? ' due' : ''}" aria-label="Ремонт погреба">${HAMMER}<span>Ремонт</span></button><button id="settings" class="gear" aria-label="Настройки">${GEAR}<span>Настройки</span></button></div>
     <div class="ways" role="tablist" aria-label="Локация">${[['cellar', 'Погреб'], ['yard', 'Двор']].map(([k, name]) => `<button role="tab" data-wing="${k}">${name}<em>${lids(k)}</em></button>`).join('')}</div><div class="nights" id="nightlist"></div>`, 'poster'); wing(half ? S.outside(half.g) : came < 0 || next === YARD ? next >= YARD : came >= YARD);
 }
 // ---------- профиль ----------
@@ -403,7 +498,7 @@ function safe() { back = null; profile(); $('keep').scrollIntoView({ block: 'cen
 // Карточка игрока в меню
 function badge() {
   const r = P.rank(saved.points), name = esc(saved.name) || 'Профиль';
-  return `<button class="who" id="profile" aria-label="Профиль: ${name}, ${r.name}, очков ${num(saved.points)}"><img src="${pics[saved.face]}" alt=""><span><b>${name}</b><em>${r.name}</em>${bar(r.part)}<small>${num(saved.points)} очков</small></span></button>`;
+  return `<button class="who" id="profile" aria-label="Профиль: ${name}, ${r.name}, очков ${num(saved.points)}"><img src="${pics[saved.face]}" alt="">${saved.stamp ? `<img class="seal" src="${pics[P.stamps[saved.stamp][2]]}" alt="${P.stamps[saved.stamp][0]}">` : ''}<span><b>${name}</b><em>${r.name}</em>${bar(r.part)}<small>${num(saved.points)} очков</small></span></button>`;
 }
 // Карточка кладовой: сколько вещей открыто и далеко ли до следующей
 function larder() {
@@ -463,7 +558,7 @@ function takeTrick(k) {
 function profile() {
   const q = saved.sum, r = P.rank(saved.points), hours = Math.floor(q.time / 3600), mins = Math.floor(q.time / 60) % 60;
   const cells = [['Боёв', q.fights], ['Из них побед', q.wins], ['Времени в погребе', hours ? `${hours} ч ${mins} м` : `${mins} мин`], ['Крышек', `${total()} из ${CFG.levels.length * 3}`], ['Врагов побито', q.killed], ['Из них засолено', q.salted], ['Банок закатано', q.raised], ['Банок вскрыто', q.opened], ['Лучшая серия засола', q.series], ['Ночей в долгой зиме', q.nights], ['Заказов выполнено', saved.orders.done], ['Дней вызова подряд', saved.day.most]];
-  show(`<div class="cloth"></div><h2>Профиль</h2>
+  show(`<div class="cloth"></div><h2>Профиль</h2><button class="medalLink" id="medals">${saved.stamp ? `<img src="${pics[P.stamps[saved.stamp][2]]}" alt="">${P.stamps[saved.stamp][0]}` : `Печати · ${saved.stamps.length} из 8`}</button>
     <div class="me"><img id="face" src="${pics[saved.face]}" alt=""><div><label for="name">Имя</label><input id="name" maxlength="${P.NAME}" placeholder="Как тебя зовут?" autocomplete="off" spellcheck="false" enterkeyhint="done"><p><b>${r.name}</b><span>${num(saved.points)} очков</span></p>${bar(r.part)}<small>${ahead(r)}</small></div></div>
     <div class="faces" role="group" aria-label="Портрет">${P.RANKS.flatMap(rank => rank.faces.map(k => `<button data-face="${k}" class="${saved.points < rank.at ? 'shut' : ''}" aria-pressed="${k === saved.face}" aria-label="${faceName(k)}"><img src="${pics[k]}" alt=""></button>`)).join('')}</div><p class="fine" id="about-face">Портреты открываются вместе со званиями.</p>
     <dl class="five">${cells.map(([name, n]) => `<div><dd>${typeof n === 'number' ? num(n) : n}</dd><dt>${name}</dt></div>`).join('')}</dl>
@@ -471,7 +566,7 @@ function profile() {
     <h3>Где хранится профиль</h3><section id="keep">${keep()}</section><p id="kept" class="fine" role="status"></p>
     <section id="move" hidden><h3>Перенос профиля</h3><p>Скопируй код, открой игру на другом устройстве, вставь его в это же поле и нажми «Загрузить». При загрузке ничего не теряется: из двух профилей берутся лучшие результаты.</p>
       <textarea id="code" rows="3" spellcheck="false" autocomplete="off" aria-label="Код профиля"></textarea><div class="pairbtn"><button id="copy">Скопировать</button><button id="paste">Загрузить</button></div><p id="moved" role="status"></p></section>
-    <div class="go"><button class="main" id="tomenu">В меню</button><button id="tomove">Перенести</button></div>${build ? `<p class="fine">Сборка ${build}</p>` : ''}`);
+    <div class="go"><button class="main" id="tomenu">В меню</button><button id="tomove">Перенести</button></div><p class="fine">0.3 · Бабушкина книга${build ? ` · Сборка ${build}` : ''}</p>`);
   $('name').value = saved.name;
 }
 function takeFace(k) {
@@ -582,10 +677,10 @@ function finish() {
   if (g.status === 'play' || mode !== 'play') return; mode = 'over'; drop();
   const lv = CFG.levels[g.level]; if (lv.endless) return tally();
   const won = g.status === 'won', last = lv.id === 'boss' || lv.id === 'kara', got = S.lids(g), had = total(), q = P.add(saved, g, S); store();
-  show(`<div class="cloth"></div><h2><small>${g.day ? 'Вызов дня' : nightOf(g.level)}. ${lv.name}</small>${won ? (last && !g.day ? lv.yard ? 'Карачун отступил!' : 'Отбились! Зима отступила' : `Отбились${saved.name ? ', ' + esc(saved.name) : ''}!`) : lv.yard ? 'Двор не удержали' : 'Погреб не удержали'}</h2>${won ? '' : '<p>Все бочки разбиты. Закатывай стрелков пораньше, а банку, которую вот-вот сгрызут, вскрывай прямо под носом у врага.</p>'}
-    ${won ? `<ul class="goals big">${['Ночь позади', `Бочек уцелело: ${g.barrel}\u00a0из\u00a0${CFG.barrel}`, lv.task.text].map((text, i) => `<li class="${got[i] ? 'on' : ''}" style="--n:${i}"><u></u>${text}</li>`).join('')}</ul>` : ''}
-    ${scored(q)}${facts()}${gift(had)}
-    <div class="go">${won && !g.day ? `<button class="main" id="next">${!last ? 'Следующая ночь' : lv.yard ? 'Долгая зима' : 'Во двор!'}</button>` : ''}<button ${won && !g.day ? '' : 'class="main"'} id="again">Ещё раз</button>${mend()}<button id="tomenu">В меню</button></div>`); roll(q);
+  show(`<div class="cloth"></div><h2><small>${g.day ? 'Вызов дня' : nightOf(g.level)}. ${lv.name}</small>${won ? (last && !g.day ? lv.yard ? 'Карачун отступил!' : 'Отбились! Зима отступила' : `Отбились${saved.name ? ', ' + esc(saved.name) : ''}!`) : lv.yard ? 'Двор не удержали' : 'Погреб не удержали'}</h2>${won || g.lastLeak ? '' : '<p>Все бочки разбиты. Закатывай стрелков пораньше, а банку, которую вот-вот сгрызут, вскрывай прямо под носом у врага.</p>'}
+    ${won ? `<ul class="goals big">${['Ночь позади', `Бочек уцелело: ${g.barrel}\u00a0из\u00a0${CFG.barrel}`, lv.task.text + ' · ' + progressText()].map((text, i) => `<li class="${got[i] ? 'on' : ''}" style="--n:${i}"><u></u>${text}</li>`).join('')}</ul>` : ''}
+    ${report(q)}${scored(q)}${facts()}${gift(had)}
+    <div class="go">${won && !g.day ? `<button class="main" id="next">${!last ? 'Следующая ночь' : lv.yard ? 'Долгая зима' : 'Во двор!'}</button>` : ''}<button ${won && !g.day ? '' : 'class="main"'} id="again">${g.day ? 'Ещё раз' : 'Новый расклад'}</button>${g.day ? '' : '<button id="retry">Тот же расклад</button>'}${mend()}<button id="tomenu">В меню</button></div>`); roll(q);
 }
 function facts() { const s = g.stats; return `<dl>${[['Врагов побито', s.killed], ['Из них засолено', s.salted], ['Лучшая серия засола', s.series], ['Закатано и вскрыто', `${s.raised} / ${s.opened}`]].map(r => `<div><dd>${r[1]}</dd><dt>${r[0]}</dt></div>`).join('')}</dl>`; }
 // Что открылось в кладовой с тех пор, как крышек было had
@@ -598,13 +693,13 @@ function tally() {
   const lv = CFG.levels[g.level], n = g.night - 1, best = saved.sum.nights, had = total(), q = P.add(saved, g, S); store();
   const word = n % 10 === 1 && n % 100 !== 11 ? 'ночь' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? 'ночи' : 'ночей';
   show(`<div class="cloth"></div><h2><small>${lv.name}</small>${n} ${word}</h2><p>${n > best ? (best ? `Дольше, чем раньше: было ${best}.` : 'Первая зимовка. Теперь есть что бить.') : `Дольше всего ты держался ${best}.`}</p>
-    <ul class="goals big">${lv.goals.map((q, i) => `<li class="${n >= q ? 'on' : ''}" style="--n:${i}"><u></u>Ночей: ${q}</li>`).join('')}</ul>${scored(q)}${facts()}${owned() ? `<ul class="owned">${owned()}</ul>` : ''}${gift(had)}
-    <div class="go"><button class="main" id="again">Ещё раз</button>${mend()}<button id="tomenu">В меню</button></div>`); roll(q);
+    <ul class="goals big">${lv.goals.map((q, i) => `<li class="${n >= q ? 'on' : ''}" style="--n:${i}"><u></u>Ночей: ${q}</li>`).join('')}</ul>${report(q)}${scored(q)}${facts()}${owned() ? `<ul class="owned">${owned()}</ul>` : ''}${gift(had)}
+    <div class="go"><button class="main" id="again">${g.day ? 'Ещё раз' : 'Новый расклад'}</button>${g.day ? '' : '<button id="retry">Тот же расклад</button>'}${mend()}<button id="tomenu">В меню</button></div>`); roll(q);
 }
 function pause(on = mode === 'play') {
   if ((mode !== 'play' && mode !== 'pause') || g.status !== 'play') return; back = null;
   mode = on ? 'pause' : 'play'; $('pause').setAttribute('aria-pressed', on); $('panel').hidden = !on;
-  if (on) show(`<div class="cloth"></div><h2>Передышка</h2><p>Все замерли, печка греет, банки дозреют потом.</p>${owned() ? `<ul class="owned">${owned()}</ul>` : ''}<div class="go"><button class="main" id="resume">Продолжить</button><button id="settings">Настройки</button><button id="tomenu">В меню</button></div>`);
+  if (on) show(`<div class="cloth"></div><h2>Передышка</h2><p>Все замерли, печка греет, банки дозреют потом.</p>${taskLine()}${owned() ? `<ul class="owned">${owned()}</ul>` : ''}<div class="go"><button class="main" id="resume">Продолжить</button><button id="library">Книга</button><button id="settings">Настройки</button><button id="tomenu">В меню</button></div>`);
 }
 
 // ---------- ремонт погреба ----------
@@ -688,6 +783,10 @@ function unwipe() { const old = former(); if (!old) return; old.era = saved.era;
 
 $('sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if ($('book')) return bookClick(b);
+  if (b.id === 'library') return book();
+  if (b.id === 'medals') return book('stamps', saved.stamp);
+  if (b.id === 'retry') return retry();
   if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.wing) wing(b.dataset.wing); else if (b.dataset.build) construct(b.dataset.build); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.jar) takeJar(b.dataset.jar); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ settings, done, reset, wipeask: () => wiping(true), nowipe: () => wiping(), wipeout, unwipe, start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), safe, fileup, filenew: () => toFile(save.create), fileopen: () => toFile(save.open), fileallow: () => toFile(save.allow), filedown: () => save.download(), tomenu: leave, goon: () => goon(), works, unbuild, next: () => brief(g.level === levelOf('boss') ? YARD : g.level === levelOf('kara') ? levelOf('long') : g.level + 1), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
 });
 for (const type of ['pointerover', 'focusin']) $('sheet').addEventListener(type, e => { const k = e.target.closest('button')?.dataset.thing; if (k && (type === 'focusin' || e.pointerType === 'mouse')) $('thing').innerHTML = thingText(g.kit, k); const j = e.target.closest('button')?.dataset.jar; if (j && (type === 'focusin' || e.pointerType === 'mouse')) $('jartext').innerHTML = rackText(j); });
@@ -714,6 +813,11 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   if (e.target.matches?.('input:not([type=range],[type=checkbox],[type=radio]),textarea')) { if (e.key === 'Enter' && e.target.id === 'name') e.target.blur(); return; } // печатают имя или код, а не играют
   if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey) return hush();
+  if ($('book')) {
+    if (e.key === 'Escape') { e.preventDefault(); closeBook(); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); $('book').querySelectorAll('.turn [data-entry]')[+(e.key === 'ArrowRight')].click(); }
+    return;
+  }
   if (back) { if (e.key === 'Escape') { e.preventDefault(); done(); } return; } // открыты настройки
   if (mode === 'trick') { if (g.offer[+e.key - 1]) takeTrick(g.offer[+e.key - 1]); return; }
   const k = g.deck[+e.key - 1]; if (k && mode === 'play') return choose(k);

@@ -14,7 +14,7 @@ export function createSave({ read, take, merge, pack, unpack, clean, changed }) 
   const set = v => { if (v !== where) { where = v; changed(); } };
 
   // Перед записью копия перечитывается и сливается: с другого устройства могли набрать больше
-  const both = old => { const now = read(); if (old?.era > now.era) return old; return old ? { ...merge(old, now), face: now.face, kit: now.kit, deck: now.deck } : now; };
+  const both = old => { const now = read(); if (old?.era > now.era) return old; return old ? { ...merge(old, now), face: now.face, stamp: now.stamp, kit: now.kit, deck: now.deck } : now; };
   async function write() {
     if (busy) { again = true; return; } busy = true; again = false;
     try {
