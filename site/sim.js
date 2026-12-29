@@ -3,10 +3,10 @@
 (function (root) {
   'use strict';
 
-  const ROWS = 5, COLS = 9, STEP = 1 / 30, VERSION = 7; // VERSION растёт, когда старое сохранение боя уже не подходит
+  const ROWS = 5, COLS = 9, STEP = 1 / 30, VERSION = 8; // VERSION растёт, когда старое сохранение боя уже не подходит
 
   const CFG = {
-    drip: 5, barrel: 5,
+    drip: 5, barrel: 5, gate: -1,                // бочки стоят через клетку от первого места: дойдя досюда, враг до них добрался. На этой полосе его ещё достанут рассол, кот и коронованный хрен
     ripen: [16, 24, 30],                         // секунд до зрелости на каждом уровне банки
     // соль за вскрытие: доля всего, что вложено в банку, сразу после созревания и ещё через time секунд. Молодую вскрывать в убыток, прокачанную с прибылью
     refund: { from: [0.5, 0.8, 1], to: [0.9, 1.3, 1.6], time: 45, young: 0.4, up: 0.7 },
@@ -33,6 +33,10 @@
     // кот спит на печи, а проснувшись, один раз пробегает по выбранному ряду: run клеток в секунду, hit урон, push и dizzy тем, кого сбил, stare секунд йети не сводит с него глаз.
     // Отдыхает nap секунд, в начале сцены first. У жаркой печи высыпается втрое быстрее
     cat: { run: 6.5, hit: 60, push: 1.5, dizzy: 2, stare: 3, spot: 4, nap: 75, first: 30 },
+    // снеговик: кружочки, хрен и когти вязнут в снегу, тает он только от рассола и огня. Вскрытие и огонь бьют его во столько раз сильнее, лужа отнимает pool здоровья в секунду. Любую банку он давит за crush секунд
+    snow: { open: 3, fire: 2, pool: 30, crush: 2.5 },
+    // мыши: стая бежит по одному ряду, кружочки свистят над ними, банки им не помеха, и каждая уносит из погреба steal соли. Бочки им не нужны
+    mice: { pack: 6, gap: 0.6, warn: 2.5, steal: 15, flee: 1 },
     // кладовая: вещь открывается, когда на всех сценах набрано at крышек; use: без чего на сцене она бесполезна. В бой берут slots штук
     shelf: { slots: 2, things: {
       sack:   { name: 'Мешок соли', at: 3, salt: 75 },
@@ -70,6 +74,8 @@
       yeti:  { name: 'Йети',      pts: 500, hp: 4200, speed: 0.045, bite: 90, boss: true, icy: true },
       magpie: { name: 'Сорока',   pts: 30, hp: 90,   speed: 0,    bite: 0,  flies: true, thief: true },
       mole:  { name: 'Крот',      pts: 30, hp: 300,  speed: 0.17, bite: 26, digs: true, shines: true },
+      snowman: { name: 'Снеговик', pts: 35, hp: 300, speed: 0.15, bite: 0,  icy: true, snow: true },
+      mouse: { name: 'Мышь',      pts: 5,  hp: 28,   speed: 0.7,  bite: 0,  slips: true },
     },
     // Мерзляк, раненный наполовину, срывается на бег и сносит первую банку. Останавливают капуста и лужа: в ней он поскользнётся
     rush: { at: 0.5, speed: 5.5, hit: 180, dizzy: 3 },
@@ -87,26 +93,28 @@
         task: { text: 'Дорасти банку до короны', stat: 'crowned', least: 1 } },
       { id: 'stove', name: 'Подкинь дров',  time: 150, salt: 225, pace: 2, logs: 1, jars: ['cuke', 'cab'], mix: { spore: [1, 0], frost: [0.7, 0.1] }, big: [0.5, 0.9], storms: [40, 84, 128],
         task: { text: 'Не дай метели заморозить ни одной банки', stat: 'frozen', most: 0 } },
-      { id: 'cat', name: 'Кот на печи',   time: 155, salt: 250, pace: 1.9, logs: 1, cat: true, jars: ['cuke', 'cab'], mix: { spore: [1, 0], frost: [0.5, 0.2] }, big: [0.32, 0.6, 0.9],
+      { id: 'cat', name: 'Кот на печи',   time: 155, salt: 250, pace: 1.7, logs: 1, cat: true, jars: ['cuke', 'cab'], foe: 'mouse', mix: { spore: [1, 0], frost: [0.5, 0.2] }, big: [0.6, 0.9], mice: [32, 70, 112],
         task: { text: 'Сбей котом пятерых за один забег', stat: 'paw', least: 5 } },
       { id: 'horse', name: 'Хрен в бой',     time: 160, salt: 250, pace: 1.8, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse'], fresh: 'horse', foe: 'spiky', mix: { spore: [1, 0], spiky: [1, 0.08], frost: [0.3, 0.4] }, big: [0.5, 0.9],
         task: { text: 'Не дай сгрызть ни одной банки', stat: 'eaten', most: 0 } },
       { id: 'mole', name: 'Кто-то роет',   time: 165, salt: 250, pace: 1.7, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse'], foe: 'mole', mix: { spore: [1, 0], mole: [0.35, 0.06], frost: [0.25, 0.35] }, big: [0.5, 0.9],
         task: { text: 'Заткни четыре норы', stat: 'plugged', least: 4 } },
+      { id: 'snow', name: 'Гость с морковкой', time: 165, salt: 275, pace: 1.6, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse'], foe: 'snowman', mix: { spore: [1, 0], snowman: [0.3, 0.06], frost: [0.25, 0.4] }, big: [0.5, 0.9], mice: [88],
+        task: { text: 'Не дай снеговику раздавить ни одной банки', stat: 'crushed', most: 0 } },
       { id: 'fly', name: 'Мушиный налёт',  time: 170, salt: 250, pace: 2.5, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill'], fresh: 'dill', foe: 'bee', mix: { spore: [1, 0], bee: [0.9, 0.12], spiky: [0.3, 0.3], frost: [0.4, 0.4] }, big: [0.5, 0.9],
         task: { text: 'Пусть от плесени не лопнет ни одна банка', stat: 'burst', most: 0 } },
-      { id: 'storm', name: 'Метель',         time: 190, salt: 275, pace: 2.2, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey'], fresh: 'honey', foe: 'puff', mix: { spore: [1, 0], puff: [0.6, 0.15], frost: [0.4, 0.3], bee: [0.4, 0.4] }, big: [0.5, 0.9], storms: [45, 95, 145],
+      { id: 'storm', name: 'Метель',         time: 190, salt: 275, pace: 2.2, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey'], fresh: 'honey', foe: 'puff', mix: { spore: [1, 0], puff: [0.6, 0.15], frost: [0.4, 0.3], snowman: [0.2, 0.35], bee: [0.4, 0.4] }, big: [0.5, 0.9], storms: [45, 95, 145],
         task: { text: 'Засоли пятнадцать врагов', stat: 'salted', least: 15 } },
-      { id: 'thief', name: 'Сорока-воровка', time: 185, salt: 300, pace: 1.9, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey'], foe: 'magpie', mix: { spore: [1, 0], spiky: [0.5, 0.1], frost: [0.5, 0.25], bee: [0.4, 0.4] }, big: [0.5, 0.9], thief: [48, 76, 100, 122, 142, 160, 176],
+      { id: 'thief', name: 'Сорока-воровка', time: 185, salt: 300, pace: 1.9, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey'], foe: 'magpie', mix: { spore: [1, 0], spiky: [0.5, 0.1], frost: [0.5, 0.25], bee: [0.4, 0.4] }, big: [0.5, 0.9], thief: [48, 76, 100, 122, 142, 160, 176], mice: [62, 130],
         task: { text: 'Не отдай сороке ни одной крышки', stat: 'stolen', most: 0 } },
-      { id: 'den', name: 'Тьма шевелится',  time: 190, salt: 300, pace: 2.1, logs: 1, cat: true, dark: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey'], foe: 'ghost', mix: { spore: [1, 0], ghost: [0.6, 0.06], bee: [0.25, 0.3], mole: [0.3, 0.15], spiky: [0.4, 0.25], frost: [0.4, 0.35] }, big: [0.4, 0.68, 0.92], storms: [96],
+      { id: 'den', name: 'Тьма шевелится',  time: 190, salt: 300, pace: 2.1, logs: 1, cat: true, dark: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey'], foe: 'ghost', mix: { spore: [1, 0], ghost: [0.6, 0.06], bee: [0.25, 0.3], mole: [0.3, 0.15], spiky: [0.4, 0.25], frost: [0.4, 0.35] }, big: [0.4, 0.68, 0.92], storms: [96], mice: [58, 144],
         task: { text: 'Пусть фонарь погаснет не больше трёх раз', stat: 'blown', most: 3 } },
-      { id: 'adj', name: 'Острый момент',  time: 200, salt: 300, pace: 2, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], fresh: 'adj', mix: { spore: [1, 0], bee: [0.3, 0.1], ghost: [0.6, 0.12], spiky: [0.5, 0.2], frost: [0.5, 0.3], puff: [0.4, 0.4] }, big: [0.35, 0.65, 0.92], storms: [70, 140], thief: [110, 165],
+      { id: 'adj', name: 'Острый момент',  time: 200, salt: 300, pace: 2, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], fresh: 'adj', mix: { spore: [1, 0], bee: [0.3, 0.1], ghost: [0.6, 0.12], spiky: [0.5, 0.2], snowman: [0.3, 0.25], frost: [0.5, 0.3], puff: [0.4, 0.4] }, big: [0.35, 0.65, 0.92], storms: [70, 140], thief: [110, 165], mice: [88],
         task: { text: 'Вскрой одной аджикой ещё три банки', stat: 'chain', least: 3 } },
-      { id: 'boss', name: 'Хозяин зимы',    time: 220, salt: 350, pace: 2, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], foe: 'yeti', mix: { spore: [1, 0], spiky: [0.4, 0.1], frost: [0.5, 0.2], bee: [0.4, 0.25], ghost: [0.4, 0.35], puff: [0.4, 0.4] }, big: [0.4], storms: [60, 150], thief: [80, 185], boss: 0.45, dusk: true,
+      { id: 'boss', name: 'Хозяин зимы',    time: 220, salt: 350, pace: 2, logs: 1, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], foe: 'yeti', mix: { spore: [1, 0], spiky: [0.4, 0.1], frost: [0.5, 0.2], bee: [0.4, 0.25], snowman: [0.3, 0.3], ghost: [0.4, 0.35], puff: [0.4, 0.4] }, big: [0.4], storms: [60, 150], thief: [80, 185], mice: [122], boss: 0.45, dusk: true,
         task: { text: 'Засоли йети', stat: 'pickled', least: 1 } },
       // Сцена без конца: time это длина одной ночи, а в mix вместо доли сцены номер ночи, с которой враг приходит
-      { id: 'long', name: 'Долгая зима', endless: true, goals: [5, 10, 15], time: 42, salt: 350, pace: 1.1, logs: 2, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], mix: { spore: [1, 1], frost: [0.5, 2], spiky: [0.4, 3], bee: [0.4, 3], puff: [0.4, 4], mole: [0.3, 5], ghost: [0.4, 6] }, big: [] },
+      { id: 'long', name: 'Долгая зима', endless: true, goals: [5, 10, 15], time: 42, salt: 350, pace: 1.1, logs: 2, cat: true, jars: ['cuke', 'cab', 'horse', 'dill', 'honey', 'adj'], mix: { spore: [1, 1], frost: [0.5, 2], spiky: [0.4, 3], bee: [0.4, 3], puff: [0.4, 4], mole: [0.3, 5], ghost: [0.4, 6], snowman: [0.35, 7] }, big: [] },
     ],
   };
 
@@ -139,6 +147,14 @@
   const inside = (r, c) => r >= 0 && r < ROWS && c >= 0 && c < COLS;
   const zoneOf = c => Math.floor(c / 3);
 
+  // Кто может нести полено: пеший, не хозяин зимы и не тот, кому оно ни к чему
+  const carries = kind => { const f = CFG.foes[kind]; return !!f && !(f.flies || f.boss || f.digs || f.snow || f.slips); };
+  // Стая мышей в одном ряду: сначала писк, потом сами мыши
+  function pack(g, out, t) {
+    const M = CFG.mice, row = Math.floor(rnd(g) * ROWS); out.push({ t, mice: true, row });
+    for (let i = 0; i < M.pack; i++) out.push({ t: t + M.warn + i * M.gap, kind: 'mouse', row });
+  }
+
   const picker = (g, mix) => x => {
     const pool = Object.entries(mix).filter(([, m]) => x >= m[1]); let p = rnd(g) * pool.reduce((s, [, m]) => s + m[0], 0);
     for (const [k, m] of pool) { if (p < m[0]) return k; p -= m[0]; }
@@ -158,10 +174,11 @@
     }
     for (const t of lv.storms || []) out.push({ t, storm: true });
     for (const t of lv.thief || []) out.push({ t, kind: 'magpie', row: 0 });
+    for (const t of lv.mice || []) pack(g, out, t);
     if (lv.boss) out.push({ t: lv.boss * T, kind: 'yeti', row: 2 });
     out.sort((a, b) => a.t - b.t);
     // раз в полминуты кто-то из пеших врагов тащит полено
-    if (lv.logs !== undefined) for (let t = 14; t < T; t += CFG.stove.every) { const q = out.find(q => q.t >= t && q.kind && !q.log && !CFG.foes[q.kind].flies && !CFG.foes[q.kind].boss && !CFG.foes[q.kind].digs); if (q) q.log = true; }
+    if (lv.logs !== undefined) for (let t = 14; t < T; t += CFG.stove.every) { const q = out.find(q => q.t >= t && !q.log && carries(q.kind)); if (q) q.log = true; }
     return out;
   }
 
@@ -174,8 +191,9 @@
     if (n % 4 === 0) out.push({ t: from + 12, storm: true });
     if (n >= 3) for (let i = 0; i < Math.min(3, Math.floor(n / 3)); i++) out.push({ t: from + 9 + i * 10, kind: 'magpie', row: 0 });
     if (n % 5 === 0) out.push({ t: from + 6, kind: 'yeti', row: 2 });
+    if (n > 3 && n % 2 === 0) pack(g, out, from + 16);
     out.sort((a, b) => a.t - b.t);
-    const carrier = out.find(q => q.kind && !CFG.foes[q.kind].flies && !CFG.foes[q.kind].boss && !CFG.foes[q.kind].digs); if (carrier) carrier.log = true;
+    const carrier = out.find(q => carries(q.kind)); if (carrier) carrier.log = true;
     g.queue = out; g.next = 0; g.dawn = g.t; g.lamp = n % 3 === 0 ? g.lamp || lantern() : null;
     emit(g, 'night', { n, dark: !!g.lamp });
   }
@@ -189,7 +207,7 @@
       foes: [], shots: [], pools: [], queue: [], next: 0, id: 1, storm: 0, warn: 0, logs: lv.logs || 0, heat: 0, events: [],
       score: 0, series: 0, hot: 0,
       cat: lv.cat ? { on: false, nap: CFG.cat.first, r: 0, x: 0, met: [], n: 0 } : null, broom: 0,
-      stats: { placed: 0, opened: 0, raised: 0, crowned: 0, burst: 0, eaten: 0, killed: 0, earned: 0, cleaned: 0, salted: 0, pickled: 0, stoked: 0, frozen: 0, stolen: 0, returned: 0, chain: 0, lamplit: 0, blown: 0, plugged: 0, crawled: 0, runs: 0, paw: 0, caught: 0, series: 0 },
+      stats: { placed: 0, opened: 0, raised: 0, crowned: 0, burst: 0, eaten: 0, killed: 0, earned: 0, cleaned: 0, salted: 0, pickled: 0, stoked: 0, frozen: 0, stolen: 0, returned: 0, chain: 0, lamplit: 0, blown: 0, plugged: 0, crawled: 0, runs: 0, paw: 0, caught: 0, series: 0, crushed: 0, melted: 0, nicked: 0 },
     };
     if (has(g, 'sack')) g.salt += CFG.shelf.things.sack.salt;
     if (has(g, 'logs')) g.logs = Math.min(CFG.stove.most, g.logs + CFG.shelf.things.logs.more);
@@ -226,15 +244,17 @@
   const times = g => (g.hot > 0 ? Math.min(CFG.points.most, g.series + 1) : 1);
   function streak(g) { g.series = g.hot > 0 ? g.series + 1 : 1; g.hot = CFG.points.gap; g.stats.series = Math.max(g.stats.series, g.series); return times(g); }
 
-  function hit(g, foe, damage) {
-    if (foe.hp <= 0) return;
-    foe.hp -= damage; foe.flash = 0.12;
+  // how: чем бьют. Снегу страшны только рассол и огонь (и метла), от остального снеговик даже не вздрогнет
+  function hit(g, foe, damage, how) {
+    if (foe.hp <= 0) return true;
+    if (CFG.foes[foe.kind].snow && how !== 'broom') { damage *= { brine: CFG.snow.open, fire: CFG.snow.fire }[how] || 0; if (!damage) return false; }
+    foe.hp -= damage; foe.flash = 0.12; return true;
   }
 
   const covers = (f, r) => (CFG.foes[f.kind].boss ? Math.abs(f.row - r) <= 1 : f.row === r);
   const aloft = f => f.high > 0.15 || !!f.under; // сорока высоко, крот под землёй: не достать ни того, ни другого
-  // Мушка и сквозняк летят выше кружочков. Горящий кружок сквозняка всё-таки берёт: он ледяной
-  const over = (f, fire) => { const foe = CFG.foes[f.kind]; return !!foe.lofty && !(fire && foe.icy); };
+  // Мушка и сквозняк летят выше кружочков и хрена. Горящий кружок сквозняка всё-таки берёт: он ледяной. А мыши бегут под кружочками, но не под хреном
+  const over = (f, fire, blade) => { const foe = CFG.foes[f.kind]; return foe.slips ? !blade : !!foe.lofty && !(fire && foe.icy); };
   const within = (p, r, x) => Math.abs(r - p.r) <= p.n && Math.abs(x - p.c - 0.5) <= p.n + 0.5;
   const poolsAt = (g, f) => g.pools.filter(p => within(p, CFG.foes[f.kind].boss ? Math.max(f.row - 1, Math.min(f.row + 1, p.r)) : f.row, f.x));
 
@@ -267,7 +287,7 @@
   function area(g, r, c, damage, push, reach = 1.5, wet = false) {
     for (const f of g.foes) {
       if (aloft(f) || Math.abs(f.row - r) > Math.floor(reach) + (CFG.foes[f.kind].boss ? 1 : 0) || Math.abs(f.x - c - 0.5) > reach) continue;
-      hit(g, f, damage); f.wet = wet || f.wet;
+      hit(g, f, damage, wet && 'brine'); f.wet = wet || f.wet;
       if (push) shove(f, push);
     }
   }
@@ -349,7 +369,7 @@
       if (!inside(r + a, c + b)) continue; const i = idx(r + a, c + b);
       if (g.mold[i]) { g.mold[i] = null; g.stats.cleaned++; } if (g.holes[i]) plug(g, r + a, c + b, 'brine');
     }
-    if (o.row) for (const f of g.foes) if (covers(f, r) && !aloft(f)) hit(g, f, o.row);
+    if (o.row) for (const f of g.foes) if (covers(f, r) && !aloft(f)) hit(g, f, o.row, 'fire');
     if (o.gust) for (const f of g.foes) if (CFG.foes[f.kind].flies && !aloft(f) && Math.abs(f.row - r) <= 1) { hit(g, f, o.damage * k); shove(f, o.gust); }
     if (o.heal) for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) {
       const j = inside(r + a, c + b) && g.jars[idx(r + a, c + b)];
@@ -359,6 +379,12 @@
     if (o.chain) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) open(g, r + a, c + b);
     if (o.chain) g.stats.chain = Math.max(g.stats.chain, g.stats.opened - before - 1);
     return '';
+  }
+
+  // Достанет ли вскрытие этой банки хоть одного снеговика
+  function melts(g, r, c) {
+    if (canOpen(g, r, c)) return false; const reach = CFG.open.reach[g.jars[idx(r, c)].lv - 1];
+    return g.foes.some(f => CFG.foes[f.kind].snow && f.hp > 0 && Math.abs(f.row - r) <= Math.floor(reach) && Math.abs(f.x - c - 0.5) <= reach);
   }
 
   // Полено в печь: лёд тает, метель стихает, банки зреют втрое быстрее, а ледяным врагам плохеет
@@ -381,7 +407,7 @@
       const i = idx(r, c), jar = g.jars[i];
       if (!jar) continue;
       if (jar.hp <= 0) {
-        g.jars[i] = null; g.stats.eaten++; addMold(g, r, c); emit(g, 'eaten', { r, c });
+        g.jars[i] = null; if (jar.flat) { g.stats.crushed++; emit(g, 'crushed', { r, c }); } else { g.stats.eaten++; addMold(g, r, c); emit(g, 'eaten', { r, c }); }
         continue;
       }
       const dirty = [[0, 1], [1, 0], [0, -1], [-1, 0]].some(([a, b]) => inside(r + a, c + b) && g.mold[idx(r + a, c + b)]);
@@ -399,7 +425,7 @@
       }
       const q = spec(jar);
       if (q.mend && jar.hurt <= 0) jar.hp = Math.min(q.hp, jar.hp + q.mend * dt);
-      if (q.burn) for (const f of g.foes) if (f.hp > 0 && !aloft(f) && Math.abs(f.row - r) <= (CFG.foes[f.kind].boss ? 2 : 1) && Math.abs(f.x - c - 0.5) <= 1.5) { f.hp -= q.burn * dt; f.burn = 0.2; }
+      if (q.burn) for (const f of g.foes) if (f.hp > 0 && !aloft(f) && Math.abs(f.row - r) <= (CFG.foes[f.kind].boss ? 2 : 1) && Math.abs(f.x - c - 0.5) <= 1.5) scorch(f, q.burn * dt);
       if (jar.held > 0) { jar.held -= dt; continue; } // на крышке сидит сорока, не до стрельбы
       if (!q.every) continue;
       jar.cd -= dt * (warm || 1);
@@ -408,14 +434,14 @@
       const blind = g.lamp && q.range > 3; // в темноте издали не прицелиться, а хрен бьёт на ощупь
       const aim = g.foes.filter(f => {
         const d = f.x - c, flies = CFG.foes[f.kind].flies;
-        if (f.hp <= 0 || aloft(f) || d > q.range || (blind && d > CFG.dark.touch && !seen(g, f)) || (q.air ? !flies : !q.rows && over(f, torch))) return false;
+        if (f.hp <= 0 || aloft(f) || d > q.range || (blind && d > CFG.dark.touch && !seen(g, f)) || (q.air ? !flies : !q.rows && over(f, torch, !q.shots))) return false;
         if (q.sweep) return d > -1.2 && (covers(f, r) || Math.abs(f.row - r) <= 1);
         return (d > -0.3 || q.rows > 1) && (covers(f, r) || Math.abs(f.row - r) <= (q.rows || 0));
       }).sort((a, b) => (q.rows ? !!CFG.foes[b.kind].flies - !!CFG.foes[a.kind].flies : 0) || a.x - b.x);
       if (!aim.length) { jar.cd = 0; continue; }
       jar.cd = q.every;
       if (q.shots) for (let n = 0; n < q.shots; n++) g.shots.push({ row: r, x: c + 0.6 - n * 0.34, damage: q.damage, pierce: q.pierce || 0 });
-      else for (const f of aim.slice(0, q.sweep ? aim.length : q.multi || 1)) hit(g, f, q.damage);
+      else for (const f of aim.slice(0, q.sweep ? aim.length : q.multi || 1)) if (!hit(g, f, q.damage)) emit(g, 'poof', { r: f.row, x: f.x });
       for (const f of aim.slice(0, q.multi || 1)) emit(g, 'shoot', { r, c, kind: jar.kind, lv: jar.lv, x: f.x, tr: f.row });
     }
   }
@@ -431,9 +457,9 @@
       }
       if (target) {
         const hard = CFG.foes[target.kind].hard && g.heat <= 0 && !s.fire; // от льда кружочки отскакивают, пока печь не в жару и сами они не горят
-        if (!hard) hit(g, target, s.damage);
-        s.dead = !s.pierce || hard; s.pierce--; s.seen = target.id; // коронованный огурец пробивает насквозь
-        emit(g, hard ? 'clang' : 'hit', { r: s.row, x: target.x, fire: !!s.fire });
+        const soft = !hard && !hit(g, target, s.damage, s.fire && 'fire'); // а в снегу застревают
+        s.dead = !s.pierce || hard || soft; s.pierce--; s.seen = target.id; // коронованный огурец пробивает насквозь
+        emit(g, hard ? 'clang' : soft ? 'poof' : 'hit', { r: s.row, x: target.x, fire: !!s.fire });
       }
     }
     g.shots = g.shots.filter(s => !s.dead && s.x < COLS + 0.5);
@@ -475,7 +501,7 @@
   }
 
   // Метла выметает первого, кто дошёл до бочек, вместе со всем его рядом
-  function sweep(g, r) { g.broom--; for (const f of g.foes) if (covers(f, r) && !CFG.foes[f.kind].boss && !f.under) hit(g, f, 9999); emit(g, 'broom', { r }); }
+  function sweep(g, r) { g.broom--; for (const f of g.foes) if (covers(f, r) && !CFG.foes[f.kind].boss && !f.under) hit(g, f, 9999, 'broom'); emit(g, 'broom', { r }); }
 
   // ---------- кот
   const canCat = g => (g.status !== 'play' || !g.cat ? 'no' : g.cat.on ? 'busy' : g.cat.nap > 0 ? 'nap' : '');
@@ -527,21 +553,30 @@
     });
   }
 
+  // Огонь: снеговик от него тает быстрее, чем остальные горят
+  function scorch(f, damage) { f.hp -= damage * (CFG.foes[f.kind].snow ? CFG.snow.fire : 1); f.burn = 0.2; }
+
+  // Мышь у мешка с солью: берёт сколько унесёт и удирает. Убьёшь по дороге, соль вернётся
+  function nick(g, f) {
+    const salt = Math.min(CFG.mice.steal, Math.floor(g.salt)); g.salt -= salt; g.stats.nicked += salt; f.sack = salt; f.back = true; f.x = CFG.gate; emit(g, 'nicked', { r: f.row, salt });
+  }
+
   function stepFoes(g, dt) {
     for (const f of g.foes) {
       f.flash = Math.max(0, f.flash - dt); f.tossed = Math.max(0, f.tossed - dt); f.burn = Math.max(0, (f.burn || 0) - dt); f.spot = Math.max(0, (f.spot || 0) - dt);
       if (f.hp <= 0) continue;
       const foe = CFG.foes[f.kind], pools = aloft(f) ? [] : poolsAt(g, f); let slow = 1; f.wet = pools.length > 0;
-      for (const p of pools) { const q = CFG.jars[p.kind].pool; if (q.burn) { f.hp -= q.burn * dt; f.burn = 0.2; } if (q.slow && !foe.boss && !q.air === !foe.flies) slow = Math.min(slow, q.slow); }
+      for (const p of pools) { const q = CFG.jars[p.kind].pool; if (q.burn) scorch(f, q.burn * dt); if (q.slow && !foe.boss && !q.air === !foe.flies) slow = Math.min(slow, q.slow); }
       f.slow = slow; f.glare = !foe.boss && !foe.shines && under(g, f.row, f.x); const pace = foe.speed * slow * (f.glare ? CFG.dark.glare : 1);
-      if (g.heat > 0 && foe.icy) { f.hp -= CFG.stove.burn * dt; f.burn = 0.2; }
+      if (foe.snow && pools.length) f.hp -= CFG.snow.pool * dt;
+      if (g.heat > 0 && foe.icy) scorch(f, CFG.stove.burn * dt);
       if (foe.thief) { stepThief(g, f, dt); continue; }
       if (f.under) { tunnel(g, f, dt); continue; }
       if (foe.chills && under(g, f.row, f.x) && Math.abs(f.row - g.lamp.r) < 0.6 && Math.abs(f.x - g.lamp.c - 0.5) < 0.7) douse(g);
       const c = Math.floor(f.x), rows = foe.boss ? [f.row - 1, f.row, f.row + 1] : [f.row];
       const prey = rows.map(r => inside(r, c) && g.jars[idx(r, c)]).filter(Boolean);
       const wall = prey.some(j => j.ice <= 0 && spec(j).tall); // высокую капусту не перелететь
-      f.eating = prey.length > 0 && (!foe.flies || wall);
+      f.eating = prey.length > 0 && !foe.slips && (!foe.flies || wall);
       f.dizzy = Math.max(0, (f.dizzy || 0) - dt); f.climb = Math.max(0, (f.climb || 0) - dt); if (f.dizzy > 0) { f.eating = false; continue; }
       if (foe.charges && !f.rush && f.hp < f.max * CFG.rush.at && !f.eating) { f.rush = 1; emit(g, 'rush', { r: f.row, x: f.x }); }
       if (f.rush === 1 && (prey[0] || slow < 1)) { // добежал: капуста держит удар, остальных сносит, а на рассоле он падает сам
@@ -550,7 +585,8 @@
         emit(g, 'bump', { r: f.row, x: f.x, c, how: held ? 'cab' : jar ? 'smash' : 'slip' }); continue;
       }
       if (foe.chills && prey[0] && prey[0].ice <= 0 && f.last !== prey[0].id && !warmed(g, f.row, c)) { f.last = prey[0].id; if (freeze(g, prey[0], foe.chills)) emit(g, 'ice', { r: f.row, c }); }
-      if (f.eating) for (const j of prey) { j.hp -= (foe.bite || 12) * dt; j.hurt = 0.15; }
+      if (foe.slips && f.back) { f.x += CFG.mice.flee * slow * dt; if (f.x > COLS + 0.6) { f.hp = 0; f.gone = true; } continue; }
+      if (f.eating) for (const j of prey) { j.hp -= (foe.snow ? spec(j).hp / CFG.snow.crush : foe.bite || 12) * dt; j.hurt = 0.15; j.flat = !!foe.snow; }
       else if (!f.tossed) f.x -= pace * (f.rush === 1 ? CFG.rush.speed : 1) * (g.storm > 0 ? CFG.storm.rush : 1) * dt;
       if (foe.boss) { // снежок: морозит до трёх банок в случайных местах
         f.cd -= dt;
@@ -564,20 +600,20 @@
           }
         }
       }
-      if (f.x <= 0) leak(g, f);
+      if (f.x <= CFG.gate) foe.slips ? nick(g, f) : leak(g, f);
     }
     for (const f of [...g.foes]) {
       if (f.hp > 0 || f.gone) continue;
-      const pts = CFG.foes[f.kind].pts * (f.wet ? streak(g) : 1); g.stats.killed++; g.score += pts;
+      const foe = CFG.foes[f.kind], pts = foe.pts * (f.wet ? streak(g) : 1); g.stats.killed++; g.score += pts; if (foe.snow) g.stats.melted++;
       const c = Math.floor(f.x); if (f.x >= CFG.dark.stove && under(g, f.row, f.x)) g.stats.lamplit++;
-      if (inside(f.row, c) && rnd(g) < CFG.mold.chance) addMold(g, f.row, c);
+      if (!foe.slips && !foe.snow && inside(f.row, c) && rnd(g) < CFG.mold.chance) addMold(g, f.row, c); // от мышей и талого снега плесень не заводится
       emit(g, 'kill', { r: f.row, x: f.x, kind: f.kind, id: f.id });
-      if (f.loot) giveBack(g, f);
+      if (f.loot) giveBack(g, f); if (f.sack) { g.salt += f.sack; g.stats.nicked -= f.sack; emit(g, 'sack', { r: f.row, x: f.x, salt: f.sack }); }
       if (f.log && g.logs < CFG.stove.most) { g.logs++; emit(g, 'log', { r: f.row, x: f.x }); }
       // засолен: погиб в рассоле и отдал соль
-      if (f.wet) { const salt = Math.min(CFG.brine.most, Math.round(CFG.foes[f.kind].hp * CFG.brine.salt)); g.salt += salt; g.stats.earned += salt; g.stats.salted++; if (CFG.foes[f.kind].boss) g.stats.pickled++; emit(g, 'salted', { r: f.row, x: f.x, salt, pts, times: times(g) }); }
-      if (CFG.foes[f.kind].splits && !f.wet) emit(g, 'split', { r: f.row, x: f.x });
-      if (CFG.foes[f.kind].splits && !f.wet) for (const d of [-1, 1]) spawn(g, 'spore', Math.max(0, Math.min(ROWS - 1, f.row + d)), Math.min(COLS, f.x + 0.2));
+      if (f.wet) { const salt = Math.min(CFG.brine.most, Math.round(CFG.foes[f.kind].hp * CFG.brine.salt)); g.salt += salt; g.stats.earned += salt; g.stats.salted++; if (foe.boss) g.stats.pickled++; emit(g, 'salted', { r: f.row, x: f.x, salt, pts, times: times(g) }); }
+      if (foe.splits && !f.wet) emit(g, 'split', { r: f.row, x: f.x });
+      if (foe.splits && !f.wet) for (const d of [-1, 1]) spawn(g, 'spore', Math.max(0, Math.min(ROWS - 1, f.row + d)), Math.min(COLS, f.x + 0.2));
     }
     g.foes = g.foes.filter(f => f.hp > 0);
   }
@@ -608,6 +644,7 @@
     while (g.next < g.queue.length && g.queue[g.next].t <= g.t) {
       const q = g.queue[g.next++];
       if (q.wave) emit(g, 'wave', { r: q.row });
+      else if (q.mice) emit(g, 'mice', { r: q.row });
       else if (q.storm) { if (g.heat <= 0) { g.warn = CFG.storm.warn; emit(g, 'warn', {}); } }
       else if (q.kind === 'magpie') { spawn(g, 'magpie', 0, COLS, { high: 1 }); const f = g.foes[g.foes.length - 1]; mark(g, f); if (f.away) g.foes.pop(); else emit(g, 'thief', { r: f.row, c: f.at % COLS }); }
       else { spawn(g, q.kind, q.row, COLS + (q.kind === 'yeti' ? 1 : 0), q.kind === 'mole' ? { under: true, exit: CFG.dig.from + Math.floor(rnd(g) * (CFG.dig.to - CFG.dig.from + 1)) } : q.log && { log: true }); if (q.kind === 'mole') emit(g, 'mole', { r: q.row }); if (q.kind === 'yeti') { if (CFG.levels[g.level].dusk) g.lamp = lantern(); emit(g, 'boss', {}); } if (q.log) emit(g, 'carrier', { r: q.row }); }
@@ -641,7 +678,7 @@
     return { ...q, sum: q.foes + q.kegs + q.task + q.nights };
   }
 
-  const api = { ROWS, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx };
+  const api = { ROWS, COLS, STEP, VERSION, CFG, create, step, place, open, raise, stoke, carry, lit, seen, canPlace, canOpen, canRaise, canStoke, cat, canCat, melts, has, useful, heatLen, coldFrom, wide, upCost, needs, doneTask, lids, points, times, poolsAt, warmed, stage, ripe, progress, wait, refund, spent, spec, topOf, spawn, zoneOf, idx };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Rassol = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

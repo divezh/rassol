@@ -5,6 +5,7 @@
 //   mono: как smart, но ставит одни огурцы. Если он выигрывает, остальные банки не нужны
 //   bombs: как smart, но никогда не закатывает. Если он выигрывает, не нужна прокачка
 //   hoard: как smart, но никогда не вскрывает: по нему видно, чего стоит вскрытие
+//   nomelt: как smart, но на снеговика не реагирует, пока тот не прижмёт банку
 //   nolamp: как smart, но не трогает фонарь; noplug: как smart, но не затыкает норы; nocat: как smart, но забыл про кота
 // Четвёртым аргументом можно дать вещи из кладовой через запятую: node tests/balance.js 24 13 smart,mono garlic,press
 'use strict';
@@ -55,10 +56,24 @@ function tryOpen(g, policy) {
   return !!best && !S.open(g, best.r, best.c);
 }
 
-const load = (g, r) => g.foes.filter(f => f.row === r || (f.kind === 'yeti' && Math.abs(f.row - r) <= 1)).reduce((s, f) => s + Math.min(f.hp, 600), 0);
+// Снеговик подошёл вплотную: вскрыть зрелую банку, которая его достанет. Лучше та, что растопит больше, а стоит меньше
+function tryMelt(g, policy) {
+  const men = policy === 'stand' || policy === 'hoard' || policy === 'open' || policy === 'nomelt' ? [] : g.foes.filter(f => CFG.foes[f.kind].snow);
+  if (!men.some(f => { const c = Math.floor(f.x - 1); return f.x < 1.4 || (c >= 0 && g.jars[idx(f.row, c)]); })) return false;
+  let best = null;
+  each(g, (j, r, c) => {
+    if (S.canOpen(g, r, c)) return;
+    const n = j.lv - 1, reach = CFG.open.reach[n], power = S.spec(j).open.damage * CFG.open.power[n] * CFG.snow.open + CFG.brine.len[n] * CFG.snow.pool * 0.8;
+    const v = men.reduce((s, f) => s + (Math.abs(f.row - r) > Math.floor(reach) || Math.abs(f.x - c - 0.5) > reach ? 0 : Math.min(f.hp, power)), 0) - (S.spent(g, j) - S.refund(g, j)) * 0.5 - n * 60;
+    if (v > 40 && (!best || v > best.v)) best = { v, r, c };
+  });
+  return !!best && !S.open(g, best.r, best.c);
+}
+
+const load = (g, r) => g.foes.filter(f => !CFG.foes[f.kind].snow && f.row === r || (f.kind === 'yeti' && Math.abs(f.row - r) <= 1)).reduce((s, f) => s + Math.min(f.hp, 600), 0);
 
 // Врага, который уже грызёт банку, отбросит хлопок крышкой
-const pressed = (g, r, c) => g.foes.some(f => Math.abs(f.row - r) <= 1 && Math.abs(f.x - c - 0.5) <= 1.3 && !CFG.foes[f.kind].flies);
+const pressed = (g, r, c) => g.foes.some(f => Math.abs(f.row - r) <= 1 && Math.abs(f.x - c - 0.5) <= 1.3 && !CFG.foes[f.kind].flies && !CFG.foes[f.kind].slips);
 
 function tryRaise(g, policy) {
   if (policy === 'stand' || policy === 'open' || policy === 'bombs') return false;
@@ -146,7 +161,7 @@ function tryCat(g, policy) {
 }
 
 function turn(g, policy) {
-  if (tryLamp(g, policy) || tryPlug(g, policy) || tryCat(g, policy)) return true; if (['nolamp', 'noplug', 'nocat'].includes(policy)) policy = 'smart';
+  if (tryLamp(g, policy) || tryPlug(g, policy) || tryCat(g, policy)) return true; if (tryMelt(g, policy)) return true; if (['nolamp', 'noplug', 'nocat', 'nomelt'].includes(policy)) policy = 'smart';
   const only = policy === 'mono';
   if (tryStoke(g, policy) || (['smart', 'cold', 'mono', 'raise', 'hoard'].includes(policy) && trySave(g)) || tryOpen(g, only ? 'smart' : policy) || tryPlace(g, true, only)) return true;
   const need = policy === 'stand' || only ? '' : tryNeed(g);

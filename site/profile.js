@@ -8,11 +8,11 @@
     { name: 'Гость погреба',     at: 0,      faces: ['cuke', 'cab', 'spore'] },
     { name: 'Мойщик банок',      at: 700,    faces: ['horse', 'bee'] },
     { name: 'Дегустатор',        at: 2500,   faces: ['dill', 'mole'] },
-    { name: 'Подмастерье',       at: 6000,   faces: ['cat'] },
+    { name: 'Подмастерье',       at: 6000,   faces: ['cat', 'mouse'] },
     { name: 'Засольщик',         at: 11000,  faces: ['honey', 'puff'] },
     { name: 'Укротитель хрена',  at: 18000,  faces: ['magpie', 'spiky'] },
     { name: 'Гроза плесени',     at: 27000,  faces: ['adj', 'frost'] },
-    { name: 'Магистр рассола',   at: 40000,  faces: ['ghost'] },
+    { name: 'Магистр рассола',   at: 40000,  faces: ['ghost', 'snowman'] },
     { name: 'Легенда погреба',   at: 60000,  faces: ['yeti'] },
     { name: 'Хозяин погреба',    at: 100000, faces: ['crown'] },
   ];
