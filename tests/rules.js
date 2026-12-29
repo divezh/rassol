@@ -142,8 +142,8 @@ const box=(...d)=>{const g=S.create({seed:9,level:at('storm'),deck:['cuke','cab'
 {const g=box('apple');put(g,'apple',2,0,3);const l=[1,2,3].map(r=>foe(g,'spore',r,5));run(g,1.6);ok('яблоки в короне катятся по трём рядам',l.every(f=>f.hp===15),l.map(f=>f.hp).join())}
 {const g=box('apple');const l=[0,1,2,3].map(r=>foe(g,'spore',r,6));put(g,'apple',2,2,2);S.open(g,2,2);run(g,1.2);ok('вскрытие яблок: три ряда',l[0].hp===110&&l[1].hp<110&&l[2].hp<110&&l[3].hp<110)}
 {const g=box('mush');g.salt=999;ok('банку не из набора не поставить',S.place(g,'horse',1,1)==='no'&&S.place(g,'mush',1,1)==='')}
-{const all=S.recipes;ok('рецепты: на первых сценах их нет, дальше только открытые',all.length===3&&S.pool(1,all).length===1&&S.pool(3,all).length===5&&S.pool(3,[]).length===2&&S.pool(at('boss'),['kvas']).length===7);const g=S.create({level:at('boss'),deck:S.pool(at('boss'),all)});ok('больше шести в бой не взять',g.deck.length===6)}
-{let good=1;const seen=new Set();for(let i=0;i<400;i++){const q=S.daily(new Date(Date.UTC(2027,0,1+i)).toISOString().slice(0,10)),lv=CFG.levels[q.level],n=q.deck.filter(k=>S.recipes.includes(k));seen.add(n[0]);if(n.length!==1||q.deck.length>6||(lv.task.stat==='chain'&&!q.deck.includes('adj')))good=0}ok('в вызове дня всегда гостит один новый рецепт',good&&seen.size===3)}
+{const all=S.recipes;ok('рецепты: на первых сценах их нет, дальше только открытые',all.length===6&&S.pool(1,all).length===1&&S.pool(3,all).length===8&&S.pool(3,[]).length===2&&S.pool(at('boss'),['kvas']).length===7);const g=S.create({level:at('boss'),deck:S.pool(at('boss'),all)});ok('больше шести в бой не взять',g.deck.length===6)}
+{let good=1;const seen=new Set();for(let i=0;i<400;i++){const q=S.daily(new Date(Date.UTC(2027,0,1+i)).toISOString().slice(0,10)),lv=CFG.levels[q.level],n=q.deck.filter(k=>S.recipes.includes(k));seen.add(n[0]);if(n.length!==1||q.deck.length>6||(lv.task.stat==='chain'&&!q.deck.includes('adj')))good=0}ok('в вызове дня всегда гостит один новый рецепт',good&&seen.size===6)}
 {const p=P.clean({v:3,orders:{done:1},deck:['kvas','x','cuke']},CFG);ok('рецепты открываются за заказы',P.known(p,CFG).length===0&&p.deck.join()==='kvas,cuke');const g=S.create({level:0});g.status='lost';g.stats[p.orders.list[0].k]=999;const q=P.add(p,g,S);ok('и об этом говорят в итогах',q.recipes.join()==='mush'&&P.known(p,CFG).join()==='mush')}
 // Двор
 const yard=(seed=9)=>{const g=S.create({seed,level:at('yard')});g.queue=[{t:9999,kind:'spore',row:0}];g.next=0;g.drifts.fill(null);g.lamp.r=g.lamp.tr=4;g.lamp.c=g.lamp.tc=8;g.salt=999;return g};
@@ -242,6 +242,82 @@ const o=m('norm');delete o.mode;delete o.beat;delete o.made;S.place(o,'cuke',2,2
   const resumed=S.restore(JSON.parse(JSON.stringify(h)));
   resumed.status='won';
   ok('в бою из альбома сохраняются Стужа и прогресс печати',resumed.mode==='hard' && P.add(P.clean({},CFG),resumed,S).newStamps.includes('garden'));
+}
+// 0.4. Рецепты, соседство, серии и пробная ночь.
+{
+  const recipes = n => P.known(P.clean({orders:{done:n}},CFG),CFG);
+  ok('новые рецепты открываются после 3, 6 и 10 заказов',
+    ['tomato','clove','onion'].every((k,i)=>!recipes([2,5,9][i]).includes(k) && recipes([3,6,10][i]).includes(k)));
+  ok('прежние рецепты остаются на своих местах',
+    ['mush','apple','kvas'].every((k,i)=>recipes([2,5,9][i]).includes(k)));
+  const g=S.trial();
+  ok('проба даёт шесть банок без заказов и ремонта',g.trial && g.deck.length===6 && ['tomato','clove','onion'].every(k=>g.deck.includes(k)) && !g.kit.length && !Object.keys(g.home).length);
+  for(const [r,k] of ['tomato','clove','onion'].entries()){
+    S.place(g,k,r,0);const j=g.jars[idx(r,0)];g.salt=500;
+    j.age=90;S.raise(g,r,0);j.age=90;S.raise(g,r,0);
+    ok(k+' закатывается до короны',j.lv===3);
+  }
+}
+{
+  const g=mk();const j=put(g,'tomato',2,0);const a=foe(g,'spore',2,4),b=foe(g,'spore',2,4.4);
+  put(g,'onion',3,1);ok('диагональ не считается',!S.paired(g,2,0));
+  const onion=put(g,'onion',2,1);ok('лук усиливает помидоры',S.paired(g,2,0));
+  onion.ice=1;ok('замёрзшая пара не работает',!S.paired(g,2,0));onion.ice=0;
+  run(g,1.4);
+  ok('помидор накрывает группу и не даёт пену кваса',Math.abs(a.max-a.hp-32*1.3)<.01 && a.hp===b.hp && !b.foam);
+  const h=mk();put(h,'tomato',2,0,3);const f=foe(h,'spore',1,4);run(h,1.5);
+  ok('помидоры под короной бьют в соседний ряд',f.hp===f.max-64);
+}
+{
+  const g=mk();const j=put(g,'clove',2,2);put(g,'cab',2,1);
+  const f=foe(g,'frost',2,3.5),y=foe(g,'yeti',2,3.6);run(g,.25);
+  ok('чеснок отталкивает гостя, но не босса',f.x>3.9 && y.x<=3.6);
+  ok('капуста ускоряет следующий залп чеснока',j.cd<4.73);
+  const h=mk();put(h,'clove',2,2,3);const snow=foe(h,'snowman',2,3.5);run(h,1);
+  ok('снеговик не застревает навечно перед чесноком',snow.x<3.5);
+}
+{
+  const bite=on=>{const g=mk(),j=put(g,'cab',2,3);if(on)put(g,'onion',1,3);foe(g,'spore',2,3.6);run(g,.5);return 600-j.hp};
+  ok('лук ослабляет укусы на 30%',Math.abs(bite(true)/bite(false)-.7)<.01);
+  const g=mk();put(g,'onion',2,3);const f=foe(g,'frost',2,4.2),y=foe(g,'yeti',2,4.2);S.open(g,2,3);
+  ok('лук оглушает обычных врагов на две секунды',f.dizzy===2 && !y.dizzy);
+}
+{
+  const g=mk();const j=put(g,'cab',1,3);j.hp=450;put(g,'mush',1,2);
+  const c=put(g,'cuke',3,2);c.cd=1;put(g,'dill',4,2);run(g,.5);
+  ok('грузди лечат капусту',Math.abs(j.hp-456)<.01);
+  ok('укроп ускоряет огурец',Math.abs(c.cd-.375)<.01);
+  put(g,'horse',2,1);put(g,'adj',2,2);const f=foe(g,'spore',2,7);
+  S.open(g,2,1);ok('ряд вспыхивает от хрена рядом с аджикой',f.hp===f.max-52);
+}
+{
+  const g=mk();put(g,'kvas',1,3);put(g,'cuke',1,4);put(g,'cuke',1,2,1,0);put(g,'cuke',2,4);
+  S.open(g,1,3);
+  ok('квас открывает только соседний зрелый огурец',g.stats.opened===2 && g.stats.volley===2 && g.jars[idx(1,2)] && g.jars[idx(2,4)]);
+  const q=S.restore(JSON.parse(JSON.stringify(g)));S.open(q,2,4);
+  ok('после перезагрузки цепочка продолжается',q.combo.n===3 && S.points(q).volley===30);
+  run(q,2.6);put(q,'cuke',0,2);S.open(q,0,2);
+  ok('после 2,5 секунды цепочка начинается заново',q.combo.n===1 && q.stats.volley===3 && q.stats.bonus===30);
+}
+{
+  const g=mk();let cap=true;
+  for(let i=0;i<5;i++){
+    const j=put(g,'cuke',i,1),x=foe(g,'frost',i,1.5),n=Math.min(3,i),before=g.salt,back=S.refund(g,j),base=S.refund({...g,combo:null},j);
+    S.open(g,i,1);
+    if(Math.abs(x.max-x.hp-30*(1+.15*n))>.001 || back!==base+n*5 || g.salt!==before+back)cap=false;
+  }
+  ok('с четвёртой банки бонус больше не растёт',cap && g.stats.bonus===90);
+  const h=mk();const f=foe(h,'frost',2,3.5);put(h,'cuke',2,2);put(h,'cuke',2,4);
+  S.open(h,2,2);S.open(h,2,4);const before=f.hp;run(h,.5);
+  ok('на пересечении луж теряется ещё 6 здоровья в секунду',Math.abs(before-f.hp-3)<.01);
+}
+
+{
+  const g=mk('open'),j=put(g,'cuke',2,2),f=foe(g,'spore',2,3);
+  ok('первая подсказка не зовёт зря вскрывать банку',!S.opening(g));
+  f.hp=10;ok('подсказка выбирает банку, которая добьёт врага',S.opening(g)?.id===j.id);
+  j.ice=1;ok('замороженную банку не предлагают',!S.opening(g));j.ice=0;
+  S.open(g,2,2);put(g,'cuke',2,3);ok('после первого вскрытия подсказка молчит',!S.opening(g));
 }
 console.log(bad?`ИТОГ: ${bad} провалов`:'ИТОГ: все правила на месте');
 if(bad)process.exitCode=1; // чтобы упавшая проверка остановила выкладку

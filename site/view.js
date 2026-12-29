@@ -13,7 +13,7 @@ const KEG = LEFT - 0.42;                    // бочки стоят в ряд �
 
 // Рост кукол на переднем плане, в точках декорации
 const TALL = {
-  cuke: 122, cab: 126, horse: 152, dill: 150, honey: 134, adj: 132, mush: 104, apple: 124, kvas: 144,
+  cuke: 122, cab: 126, horse: 152, dill: 150, honey: 134, adj: 132, mush: 104, apple: 124, kvas: 144, tomato: 124, clove: 128, onion: 126,
   spore: 108, frost: 146, spiky: 106, bee: 88, puff: 122, ghost: 128, yeti: 330, magpie: 118,
   barrel: 108, ice: 138, mole: 132, cat: 122, snowman: 172, mouse: 70,
   goat: 142, sled: 128, finch: 92, kara: 385, brazier: 74, drift: 62,
@@ -122,10 +122,22 @@ function relief({ atlas, puppets }) {
 }
 async function load(onProgress) {
   const get = async (url, as) => { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return r[as](); };
-  let done = 0; const tick = v => { onProgress(++done / 5 * 0.9); return v; };
+  let done = 0; const tick = v => { onProgress(++done / 6 * 0.9); return v; };
   const picture = url => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(url)); i.src = url; });
-  const [atlas, puppets, props, set, glow] = await Promise.all([
-    get(asset('atlas.json'), 'json').then(tick), ...['puppets.webp', 'props.webp', 'set.webp', 'light.webp'].map(name => picture(asset(name)).then(tick))]);
+  const [atlas, puppets, base, set, glow, harvest] = await Promise.all([
+    get(asset('atlas.json'), 'json').then(tick), ...['puppets.webp', 'props.webp', 'set.webp', 'light.webp', 'harvest.webp'].map(name => picture(asset(name)).then(tick))]);
+  // Рендер из Blender добавляем на второй лист, без нового слота текстуры WebGL.
+  const props = document.createElement('canvas'), ctx = props.getContext('2d');
+  props.width = base.width; props.height = base.height + harvest.height / 2 + 16;
+  ctx.drawImage(base,0,0);
+  const top = base.height + 8;
+  ctx.drawImage(harvest,0,top,harvest.width/2,harvest.height/2);
+  ['tomato','clove','onion'].forEach((kind,row) => {
+    [36,24,5].forEach((y,i) => {
+      atlas.frames[kind + (i ? i+1 : '') + '.idle'] = [1, 20 + i*160, top + row*210 + y, 120, 203-y, 60, 197-y, 200-y];
+    });
+  });
+  atlas.frames.cherry = [1,45,top+650,70,63,35,32,63];
   return { atlas, puppets, props, set, glow, more: name => Promise.all([picture(asset(name + '.webp')), picture(asset(name + '-light.webp'))]) };
 }
 
@@ -357,7 +369,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     if (stay) act(5, k => { const n = size * 0.36 * (0.5 + 0.5 * ease(Math.min(1, k * 16))), [l, r] = light(d, c), p = []; for (const [a, b] of [[-n, -n], [n, -n], [-n, n], [n, n]]) p.push(...spot(d + a * sn + b * cs, c + a * cs - b * sn).slice(0, 2)); quad(p, f.uv, l, r, clamp((1 - k) * 2.2, 0, 1) * 0.85, f.page); }, -1, 0.06);
   }
   // Лужи: от каждой вскрытой банки своя. Держатся, пока действуют, и к концу подсыхают
-  const POOL = { cuke: [0.6, 1, 0.45], cab: [1, 0.9, 0.55], horse: [1, 1, 0.9], dill: [0.5, 1, 0.6], honey: [1, 0.7, 0.2], adj: [1, 0.35, 0.1], mush: [0.95, 0.9, 0.75], apple: [1, 0.8, 0.3], kvas: [1, 0.72, 0.35] };
+  const POOL = { tomato: [1,0.18,0.07], clove: [0.8,1,0.76], onion: [0.85,0.37,0.9], cuke: [0.6, 1, 0.45], cab: [1, 0.9, 0.55], horse: [1, 1, 0.9], dill: [0.5, 1, 0.6], honey: [1, 0.7, 0.2], adj: [1, 0.35, 0.1], mush: [0.95, 0.9, 0.75], apple: [1, 0.8, 0.3], kvas: [1, 0.72, 0.35] };
   function drawPool(p) {
     const f = frames['pool.' + (SPLASH[p.kind] || p.kind)], age = p.len - p.t, on = ease(clamp(age * 5, 0, 1)) * clamp(p.t / 1.4, 0, 1), d = p.r + 0.5, c = p.c + 0.5, hot = CFG.jars[p.kind].pool.burn;
     for (let r = Math.max(0, p.r - p.n); r <= Math.min(ROWS - 1, p.r + p.n); r++) for (let q = Math.max(LEFT, p.c - p.n); q <= Math.min(COLS - 1, p.c + p.n); q++) tile(r, q, POOL[p.kind], (hot ? 0.13 : 0.085) * on, 1);
@@ -389,10 +401,10 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
   }
   // Что банка достаёт, пока стоит, и что накроет вскрытие
   function reach(kind, r, c, lv = 1) {
-    const out = [], n = kind === 'open' && lv === 3 ? 2 : 1, long = c + (lv > 1 ? 2 : 1);
+    const out = [], n = ['open','clove','onion'].includes(kind) && lv === 3 ? 2 : 1, long = c + (lv > 1 ? 2 : 1);
     for (let a = 0; a < ROWS; a++) for (let b = LEFT; b < COLS; b++) {
       const close = Math.abs(a - r) <= n && Math.abs(b - c) <= n;
-      if (kind === 'cuke' ? a === r && b >= c : kind === 'horse' ? (lv === 3 ? Math.abs(a - r) <= 1 && b >= c - 1 : a === r && b >= c) && b <= long : kind === 'dill' ? lv === 3 || (Math.abs(a - r) <= 1 && b >= c) : kind === 'cab' || kind === 'mush' ? a === r && b === c : kind === 'apple' || kind === 'kvas' ? Math.abs(a - r) <= (lv === 3 ? 1 : 0) && b >= c + (kind === 'kvas') : close) out.push([a, b]);
+      if (kind === 'cuke' ? a === r && b >= c : kind === 'horse' ? (lv === 3 ? Math.abs(a - r) <= 1 && b >= c - 1 : a === r && b >= c) && b <= long : kind === 'dill' ? lv === 3 || (Math.abs(a - r) <= 1 && b >= c) : kind === 'cab' || kind === 'mush' ? a === r && b === c : kind === 'apple' || kind === 'kvas' || kind === 'tomato' ? Math.abs(a - r) <= (lv === 3 ? 1 : 0) && b >= c + (kind !== 'apple') : close) out.push([a, b]);
     }
     return out;
   }
@@ -434,6 +446,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     fall[0] = 1.05; fall[1] = seam; put(body, x, y, kx, ky, { ...o, rim }); fall[0] = fall[1] = 1;
   }
 
+  let opening = null;
   function drawJar(g, j, i) {
     const r = rowOf(i), c = colOf(i), d = r + FEET, st = S.stage(j), q = S.progress(j), tb = beat / TICK, age = t - (born.get(j.id) ?? -9), fired = t - (shot.get(j.id) ?? -9), up = t - (risen.get(j.id) ?? -9);
     const wild = st === 'over', hurt = j.hurt > 0, ice = j.ice > 0;
@@ -454,7 +467,8 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
       const pulse = wild ? 0.7 + Math.sin(t * 14) * 0.3 : 1;
       band(d - 0.03, c + 0.5, 0.42, 1, [0.03, 0.02, 0.03], 0.5, 0.1);
       if (!ice) { if (wild) band(d - 0.03, c + 0.5, 0.42, q, col, pulse, 0.12); else band(d - 0.03, c + 0.5, 0.42, st === 'fresh' ? q : 1, col, 0.92); if (st !== 'fresh') band(d - 0.03, c + 0.5, 0.42, 1, col, 0.2 * pulse, 0.3, 1); }
-      if (S.melts(g, r, c)) band(d - 0.03, c + 0.5, 0.54 + Math.sin(t * 9) * 0.03, 1, [1, 0.4, 0.12], 0.75 + Math.sin(t * 9) * 0.25, 0.11, 1); // вскрой, и снеговик растает
+      if (S.paired(g,r,c)) band(d-0.03,c+0.5,0.49,1,[0.38,1,0.78],0.86,0.042,0.22,1);
+      if (S.melts(g, r, c) || (opening?.id === j.id && g.t < opening.until && !S.canOpen(g,r,c))) band(d - 0.03, c + 0.5, 0.54 + Math.sin(t * 9) * 0.03, 1, [1, 0.4, 0.12], 0.75 + Math.sin(t * 9) * 0.25, 0.11, 1); // вскрой, и снеговик растает
     });
     shades.push(() => shadow(f, d, c + 0.5, u, 1, z));
     later(d, () => {
@@ -468,6 +482,8 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     if (wild) over(() => fuse(x + 34 * k * big, y - Math.min(f.body * s, 96 * k * big) * 0.9, 21 * k * big, 1 - q, S.fuse(g, r, c), ice));
     if (wild && Math.random() < 0.09) spray('smoke', d, c + 0.5, 0.95, 1, { v: 0.2, up: 0.9, g: -0.5, s0: 0.12, s1: 0.2, grow: 1.6, life: 0.9, alpha: 0.6 });
     if (j.kind === 'honey' && !ice) { if (Math.random() < 0.05) spray('smoke', d - 0.05, c + 0.5, 0.9, 1, { v: 0.1, up: 0.7, g: -0.3, s0: 0.1, s1: 0.18, grow: 1.8, life: 1.6, alpha: 0.32 }); lamps.push({ d, c: c + 0.5, r: 1.1 + j.lv * 0.22, p: (0.06 + j.lv * 0.08) * flare, col: [1, 0.55, 0.18] }); if (j.lv === 3 && Math.random() < 0.5) flame(d, c + 0.5, 1.05, 1); }
+    if (j.kind === 'onion' && !ice && Math.random() < 0.07)
+      spray('#soft',d,c+0.5,0.35,1,{v:1.3,up:0.9,g:0.2,s0:0.07,s1:0.15,grow:1.3,life:1.1,alpha:0.4,cols:DROPS.onion});
     if (j.kind === 'adj' && !ice && j.lv > 1) { lamps.push({ d, c: c + 0.5, r: 1.5, p: 0.2 * flare, col: [1, 0.34, 0.1] }); if (Math.random() < 0.4) flame(d + rand(-0.4, 0.2), c + 0.5 + rand(-0.9, 0.9), 0.05, 1); }
   }
   const chill = l => [l[0] * 0.86, l[1] * 1.02, l[2] * 1.14];  // ледяной доспех подсинивает
@@ -836,7 +852,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     for (const w of dying) later(w.row + FEET + 0.01, () => drawDying(w));
     for (const s of g.shots) later(s.row + FEET + 0.03, () => { const f = frames.slice, d = s.row + FEET + (s.slip ? ease(s.slip) * s.way : 0), [x, y, k] = spot(d, s.x, 0.42), z = 30 / f.h * k * big, [l, e] = light(d, s.x), [bx, by] = spot(d, s.x); shape('soft', bx, by, 30 * k, 11 * k, [0.04, 0.02, 0.05], 0.4); if (s.fire) { shape('soft', x - 22 * k, y, 120 * k, 54 * k, [1, 0.42, 0.08], 0.85, { add: 1 }); if (Math.random() < 0.5) flame(d, s.x - 0.2, 0.42, 1); } else shape('soft', x - 18 * k, y, 58 * k, 16 * k, [0.75, 1, 0.45], 0.16, { add: 1 }); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, z, z, { rot: s.x * 5, left: s.fire ? [1.5, 0.95, 0.5] : l, right: s.fire ? [1.4, 0.7, 0.3] : e }); });
     // пробка летит по дуге, яблоко катится и крутится
-    for (const q of g.lobs) { const p = Math.min(1, q.t / q.len), c = mix(q.from, q.x, p), d = q.r + FEET; later(d + 0.04, () => { const f = frames.cork, z = 0.9 * (1 - p) + 0.1 + Math.sin(p * 3.14) * 1.5, [x, y, k] = spot(d, c, z), [bx, by] = spot(d, c), s = 34 / f.w * k * big, [l, e] = light(d, c); shape('soft', bx, by, 40 * k, 14 * k, [0.04, 0.02, 0.05], 0.45); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, s, s, { rot: p * 11, left: l, right: e }); }); if (Math.random() < 0.6) spray('#soft', d, c - 0.1, 0.9 * (1 - p) + 0.1 + Math.sin(p * 3.14) * 1.5, 1, { v: 0.2, up: 0.1, g: 2, s0: 0.08, s1: 0.16, life: 0.4, alpha: 0.6, cols: [[1, 0.94, 0.8]] }); }
+    for (const q of g.lobs) { const p = Math.min(1, q.t / q.len), c = mix(q.from, q.x, p), d = q.r + FEET; later(d + 0.04, () => { const f = q.tomato ? frames.cherry : frames.cork, z = 0.9 * (1 - p) + 0.1 + Math.sin(p * 3.14) * 1.5, [x, y, k] = spot(d, c, z), [bx, by] = spot(d, c), s = 34 / f.w * k * big, [l, e] = light(d, c); shape('soft', bx, by, 40 * k, 14 * k, [0.04, 0.02, 0.05], 0.45); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, s, s, { rot: p * 11, left: l, right: e }); }); if (Math.random() < 0.6) spray('#soft', d, c - 0.1, 0.9 * (1 - p) + 0.1 + Math.sin(p * 3.14) * 1.5, 1, { v: 0.2, up: 0.1, g: 2, s0: 0.08, s1: 0.16, life: 0.4, alpha: 0.6, cols: [[1, 0.94, 0.8]] }); }
     for (const q of g.rolls) { const d = q.row + FEET; later(d + 0.02, () => { const f = frames.fruit, [x, y, k] = spot(d, q.x, 0.22), [bx, by] = spot(d, q.x), s = 52 / f.h * k * big, [l, e] = light(d, q.x); shape('soft', bx, by, 58 * k, 18 * k, [0.04, 0.02, 0.05], 0.55); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y - Math.abs(Math.sin(q.x * 3)) * 5 * k, s, s, { rot: q.x * 4.2, left: l, right: e }); }); if (Math.random() < 0.3) spray('smoke', d, q.x - 0.25, 0.05, 1, { v: 0.2, up: 0.4, g: 0, s0: 0.07, s1: 0.14, grow: 1, life: 0.5, alpha: 0.35 }); }
     for (let i = acts.length - 1; i >= 0; i--) { const a = acts[i]; a.t += dt; if (a.t >= a.len) { acts.splice(i, 1); a.done?.(); } else if (a.t >= 0) later(a.d < 0 ? -60 : a.d, () => a.draw(a.t / a.len)); }
     if (hover && pick === 'lamp' && !chosen && yard) later(8, () => { const [x, y, k] = spot(hover.r + NOOK[0], hover.c + NOOK[1]), q = unit('brazier') * k * big; put(frames.brazier, x, y - 3 + Math.sin(t * 4) * 2, q, q, { alpha: 0.6 }); });
@@ -859,8 +875,8 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
   // ---------- события боя ----------
   const GORE = { mole: [[0.16, 0.15, 0.17], [0.95, 0.78, 0.2], [0.9, 0.55, 0.55]], magpie: [[0.12, 0.13, 0.2], [0.95, 0.95, 1], [0.2, 0.4, 0.8]], spore: [[0.42, 0.62, 0.2], [0.3, 0.46, 0.14]], frost: [[0.7, 0.86, 1], [0.45, 0.7, 0.95]], spiky: [[0.6, 0.8, 1], [0.36, 0.52, 0.85]], bee: [[0.7, 0.12, 0.1], [0.2, 0.16, 0.18]], puff: [[0.55, 0.36, 0.72], [0.9, 0.86, 0.95]], ghost: [[0.92, 0.96, 1]], snowman: [[1, 1, 1], [0.82, 0.92, 1]], mouse: [[0.46, 0.46, 0.5], [0.95, 0.62, 0.62]], yeti: [[1, 1, 1], [0.8, 0.88, 1]] };
   Object.assign(GORE, { goat: [[0.95, 0.9, 0.8], [0.5, 0.36, 0.26]], sled: [[0.25, 0.65, 0.72], [0.5, 0.5, 0.54]], finch: [[0.86, 0.16, 0.12], [0.16, 0.16, 0.2]], kara: [[0.7, 0.88, 1], [0.2, 0.3, 0.55], [1, 1, 1]] });
-  const DROPS = { cuke: [[0.5, 0.72, 0.2], [0.72, 0.85, 0.36]], cab: [[0.95, 0.9, 0.7], [1, 0.55, 0.2]], horse: [[1, 0.97, 0.88], [0.5, 0.75, 0.3]], dill: [[0.4, 0.66, 0.24], [0.62, 0.82, 0.4]], honey: [[1, 0.66, 0.12], [0.85, 0.45, 0.06]], adj: [[0.9, 0.14, 0.06], [1, 0.5, 0.1]], mush: [[0.95, 0.88, 0.72], [0.7, 0.55, 0.38]], apple: [[0.9, 0.25, 0.12], [0.98, 0.82, 0.3]], kvas: [[0.96, 0.88, 0.68], [0.6, 0.32, 0.1]] };
-  const SPLASH = { mush: 'cab', apple: 'honey', kvas: 'honey' }; // у новых банок лужа от похожего рассола
+  const DROPS = { tomato: [[1,0.11,0.04],[1,0.45,0.12]], clove: [[0.72,1,0.69],[1,0.97,0.85]], onion: [[0.84,0.42,0.98],[1,0.76,0.91]], cuke: [[0.5, 0.72, 0.2], [0.72, 0.85, 0.36]], cab: [[0.95, 0.9, 0.7], [1, 0.55, 0.2]], horse: [[1, 0.97, 0.88], [0.5, 0.75, 0.3]], dill: [[0.4, 0.66, 0.24], [0.62, 0.82, 0.4]], honey: [[1, 0.66, 0.12], [0.85, 0.45, 0.06]], adj: [[0.9, 0.14, 0.06], [1, 0.5, 0.1]], mush: [[0.95, 0.88, 0.72], [0.7, 0.55, 0.38]], apple: [[0.9, 0.25, 0.12], [0.98, 0.82, 0.3]], kvas: [[0.96, 0.88, 0.68], [0.6, 0.32, 0.1]] };
+  const SPLASH = { tomato: 'adj', clove: 'cab', onion: 'dill', mush: 'cab', apple: 'honey', kvas: 'honey' }; // у новых банок лужа от похожего рассола
   // Вещь перелетает по дуге из одной точки сцены в другую
   function toss(name, size, from, to, len, done) {
     const f = frames[name]; act(len, k => { const [ax, ay] = spot(...from), [bx, by, m] = spot(...to), s = size / f.w * m * big, [l, r] = light(from[0], mix(from[1], to[1], k)); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, mix(ax, bx, k), mix(ay, by, k) - Math.sin(k * 3.14) * 130 * m, s, s, { rot: k * 7, left: l, right: r }); }, 8);
@@ -868,6 +884,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
   }
   const spark = (d, c, z, n) => spray('#disc', d, c, z, n, { v: 2.2, up: 3.4, s0: 0.03, s1: 0.07, life: 0.8, cols: [[1, 0.82, 0.36], [1, 0.94, 0.7]], add: 1 });
   function react(e, g) {
+    if (e.type === 'opening') { opening = {id:e.id, until:g.t+4.2}; return; }
     if (e.type === 'stoke') {
       shake = Math.max(shake, 5); flash(0.4, -0.8, 4.5, 1.3, [1, 0.52, 0.16], 1.1); spray('#soft', ...HEARTH, 26, { v: 2.2, wind: 2.6, up: 3, g: 1, s0: 0.2, s1: 0.6, grow: -0.6, life: 0.9, add: 1, alpha: 0.85, cols: [[1, 0.5, 0.12], [1, 0.72, 0.24], [1, 0.32, 0.08]] }); spark(...HEARTH, 24);
       act(1.5, k => { for (const d of [1, 3.8]) lamps.push({ d, c: -1 + k * 11.5, r: 1.9, p: 1.15 * (1 - k * k), col: [1, 0.56, 0.18] }); }, 0); // волна тепла катится от печки к пролому
@@ -930,11 +947,21 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     const d = (e.r ?? 0) + FEET, c = e.c !== undefined ? e.c + 0.5 : e.x ?? 0;
     if (e.type === 'raise') { const j = g.jars[S.idx(e.r, e.c)]; if (j) risen.set(j.id, t); hint.t = 1.3; hint.cells = reach(e.kind, e.r, e.c, e.lv); flash(d, c, 2, 0.9, [1, 0.72, 0.28], 0.7); act(0.01, () => { spray('#disc', d, c, 0.5, 26, { v: 2.6, up: 4.6, s0: 0.03, s1: 0.08, life: 0.9, cols: [[1, 0.82, 0.36], [1, 0.94, 0.7]], add: 1 }); wave(d, c, 1.6, [1, 0.8, 0.36]); spray('smoke', d, c, 0.02, 6, { v: 1.4, up: 0.4, g: 0, s0: 0.12, s1: 0.24, grow: 1.3, life: 0.5, alpha: 0.4, cols: [[0.95, 0.82, 0.6]] }); }, 0, 0.5); }
     if (e.type === 'place') { hint.t = 1.3; hint.cells = reach(e.kind, e.r, e.c); act(0.01, () => spray('smoke', d, c, 0.02, 7, { v: 1.6, up: 0.4, g: 0, s0: 0.12, s1: 0.24, grow: 1.3, life: 0.5, alpha: 0.45, cols: [[0.62, 0.5, 0.4]] }), 0, 0.18); }
+    if (e.type === 'plop' && e.tomato) {
+      spray('#disc', d,c,0.24,20,{ v:2.3,up:3.2,g:6,s0:0.05,s1:0.15,life:0.52,cols:DROPS.tomato });
+      wave(d,c,e.reach,[1,0.22,0.08]); return;
+    }
+    if (e.type === 'pair') wave(d,c,0.85,[0.55,1,0.66]);
+    if (e.type === 'flare') for (let i=LEFT;i<COLS;i++) flame(d,i+0.5,0.4,5);
     if (e.type === 'plop') { spray('#soft', d, c, 0.25, 16, { v: 1.9 * e.reach, up: 2.2, g: 5, s0: 0.12, s1: 0.3, life: 0.6, alpha: 0.85, cols: [[1, 0.95, 0.82], [0.96, 0.86, 0.62]] }); wave(d, c, e.reach, [1, 0.9, 0.66]); if (e.reach > 1.2) for (const a of [-1, 1]) spray('#soft', d + a, c, 0.2, 8, { v: 1.8, up: 1.8, g: 5, s0: 0.12, s1: 0.26, life: 0.55, alpha: 0.8, cols: [[1, 0.95, 0.82]] }); return; }
     if (e.type === 'bonk') { spray('#disc', d, c - 0.1, 0.35, 8, { v: 2.4, up: 2.6, s0: 0.04, s1: 0.1, life: 0.6, cols: DROPS.apple }); shake = Math.max(shake, 2); return; }
     if (e.type === 'grow') { act(1, k => { const f = frames.fungus, [x, y, m] = spot(d, c, 1 + ease(k) * 0.7), s = 40 / f.h * m * big; put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, s, s, { alpha: Math.min(1, (1 - k) * 3), rot: Math.sin(k * 6) * 0.2, left: [1.2, 1.1, 0.9], right: [1.1, 1, 0.9] }); }, 8); spark(d, c, 0.9, 5); return; }
     if (e.type === 'shoot') {
       const j = g.jars[S.idx(e.r, e.c)]; if (j) shot.set(j.id, t);
+      if (e.kind === 'clove') {
+        wave(d,c,e.lv === 3 ? 2.5 : 1.5,POOL.clove);
+        spray('#soft',d,c,0.6,12,{v:2.3,up:1.4,g:1,s0:0.09,s1:0.22,grow:1.6,life:0.7,alpha:0.65,cols:DROPS.clove});
+      }
       if (e.kind === 'horse') act(0.24, k => { const f = frames.root, q = Math.sin(Math.min(1, k * 1.15) * Math.PI), [x, y, m] = spot(d, c + 0.15 + q * 0.95, 0.42), s = 118 / f.w * m * big, [l, r] = light(d, c + 0.8); put({ ...f, ax: f.w / 2, ay: f.h / 2 }, x, y, s, s, { left: l, right: r, alpha: Math.min(1, q * 3) }); }, d + 0.05);
       if (e.kind === 'dill') { const to = e.tr + FEET; act(0.2, k => { const f = frames.sprig, [ax, ay] = spot(d, c + 0.2, 0.75), [bx, by, m] = spot(to, e.x, 0.75), s = 74 / f.w * m * big; put({ ...f, ax: f.w / 2, ay: f.h / 2 }, mix(ax, bx, k), mix(ay, by, k), s, s, { rot: Math.atan2(by - ay, bx - ax) }); }, 8); }
     }
@@ -997,7 +1024,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     q.imageSmoothingQuality = 'high'; if (mood === 'ice') { draw(pose(kind, 'scared'), s * 0.84); draw(frames.ice, px * 0.96 / frames.ice.h, 0.56); } else draw(f, s); void img;
     return c.toDataURL();
   }
-  function reset() { worn.clear(); piled.clear(); blowing = 0; dugAt.clear(); night = 0; hang.on = 1; hang.sway = hang.v = 0; born.clear(); shot.clear(); risen.clear(); walkers.clear(); dying.length = acts.length = bits.length = flashes.length = 0; hint.t = 0; gust = heat = 0; take.t = puss.t = puss.home = puss.cuff = 9; }
+  function reset() { opening = null; worn.clear(); piled.clear(); blowing = 0; dugAt.clear(); night = 0; hang.on = 1; hang.sway = hang.v = 0; born.clear(); shot.clear(); risen.clear(); walkers.clear(); dying.length = acts.length = bits.length = flashes.length = 0; hint.t = 0; gust = heat = 0; take.t = puss.t = puss.home = puss.cuff = 9; }
   const preload = () => { if (!scenes.yard) bring('yard'); };   // двор скачивается заранее, пока игрок в меню
   const intro = () => cutTo(1165 * K + ox, sy(255), 1.9, 3, true); // начало сцены: зимняя ночь за дверью, потом весь погреб
   const skip = () => { take.t = take.len; };

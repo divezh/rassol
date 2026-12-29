@@ -13,6 +13,9 @@ const ABOUT = { // что делает банка на каждом из трё�
   adj: { up: ['Мина. Пока стоит, ничего не делает.', 'Обжигает всех, кто подошёл вплотную.', 'Жжёт сильнее, а при вскрытии выжигает весь ряд.'], open: 'Взрыв и горящая лужа. Заодно вскрывает все зрелые банки рядом.' },
   mush: { up: ['Каждые восемь секунд приносят немного соли. Сами не дерутся.', 'Соли вдвое больше.', 'Соли вчетверо больше, чем вначале.'], open: 'Удар слабый, зато на скользкой луже враги почти стоят.' },
   apple: { up: ['Раз в пять секунд катит яблоко по ряду: оно сбивает всех по очереди и отбрасывает. Мышей тоже.', 'Яблоко почти вдвое тяжелее.', 'Три яблока сразу: по своему ряду и двум соседним.'], open: 'Три яблока катятся по трём рядам.' },
+  tomato: { up: ['Кидает помидор навесом в самую гущу врагов своего ряда.', 'Бьёт сильнее, брызги летят дальше.', 'Накрывает ещё и соседние ряды.'], open: 'Оставляет жгучую лужу. Пока враг в ней, теряет здоровье.' },
+  clove: { up: ['Раз в пять секунд отбрасывает гостей вокруг. Боссы и снеговики запаха не боятся.', 'Отталкивает дальше и бьёт сильнее.', 'Достаёт на две клетки во все стороны.'], open: 'Отбрасывает врагов далеко назад и оставляет скользкую лужу.' },
+  onion: { up: ['От слёз гости вокруг грызут банки на 30% слабее. Снеговик по-прежнему их давит.', 'Ослабляет укусы на 45%.', 'Ослабляет на 55% в радиусе двух клеток.'], open: 'Оглушает на две секунды, с короной на три. На боссов слёзы не действуют.' },
   kvas: { up: ['Стреляет пробкой навесом туда, где в ряду гуще всего. Достаёт и летучих, а в пене все идут почти вдвое медленнее.', 'Бьёт сильнее, пена держится дольше.', 'Накрывает сразу три ряда.'], open: 'Фонтан пены отбрасывает врагов далеко назад.' },
 };
 const FOES = {
@@ -40,6 +43,9 @@ const NOTES = {
   snowman: 'Морковку мою верни, ведро верни, а сам можешь таять.', mouse: 'Соль им зачем? Огурцы, говорят, сами засолим. Конкуренты.', goat: 'Не моя коза. Чья, не признаётся никто, а она уже третий шарф доедает.',
   sled: 'В моём детстве на санках катались с горы. А этот катается по банкам. Вот и вся разница поколений.', finch: 'Красивый, глаз не оторвать. Пока не прицелится.', kara: 'Старый знакомый. Звал меня на танцы в пятьдесят третьем. Я выбрала деда, и правильно: дед хотя бы оттаивает.',
   cuke: 'Огурец должен хрустеть так, чтобы соседи завидовали через стенку.', cab: 'Капусту мни с характером. Чем больше обиды вложишь, тем крепче стоит.', horse: 'Если от хрена не плачешь, значит, это редька.', dill: 'Укропа много не бывает. Бывает мало остального.',
+  tomato: 'Банку подписала «Осторожно, спелые». Подоконник до сих пор в крапинку.',
+  clove: 'Чеснок у меня с усами. Дед говорит, в молодости был на него похож.',
+  onion: 'Сказала ему, что вырос красавцем. А он опять за своё.',
   honey: 'От простуды, от тоски и от мороза. От глупости не помогает, проверено.', adj: 'Рецепт из одного слова: терпи.', mush: 'Собирала там, где не скажу. И ты не спрашивай.', apple: 'Одно мочёное яблоко, и любой гость сам покатится домой.', kvas: 'Пробку держи от себя. Люстру мы так и не починили.',
 };
 const MODES = { easy: 'Гости слабее и медленнее, соль капает быстрее. Очков на четверть меньше.', norm: 'Как задумано.', hard: 'Гости крепче, быстрее, и их больше, а соли меньше. Очков в полтора раза больше, и за победу на карточке ночи останется снежинка.' };
@@ -219,6 +225,7 @@ function react(e) {
   SFX[e.type]?.(e); view.react(e, g); if (music && LOUD.has(e.type)) music.dip();
   if (e.type === 'wave') { pressed = 2; hotTill = performance.now() / 1000 + 12; }
   if (e.type === 'open') fly(e.r, e.c + 0.5, '+' + e.salt);
+  if (e.type === 'pair') { fly(e.r,e.c+0.5,'Пара!', 'times'); tip(CFG.pairs.find(([a]) => a === e.kind)[2], 3200); }
   if (e.type === 'raise') { fly(e.r, e.c + 0.5, e.lv === 3 ? 'Корона!' : 'Закатана!'); hinted.raise = 1; }
   const once = (key, text, ms) => { if (!hinted[key]) { hinted[key] = 1; tip(text, ms); return true; } };
   if (e.type === 'wave') toast('Идёт толпа, и вся по одному ряду!', 'big', 2800);
@@ -294,23 +301,25 @@ function hud() {
   }
   $('mission').hidden = mode !== 'play';
   if (mode === 'play') {
-    const label = progressText();
+    const left = S.comboLeft(g);
+    const label = left > 0 ? `Цепь ×${g.combo.n} · ${num(Math.ceil(left*10)/10)} с` : progressText();
     if (shown.mission !== label) {
       put('mission', label);
       $('mission').style.color = label.startsWith('✕') ? '#972310' : label.startsWith('✓') ? '#304c13' : '';
     }
   }
   count(); if (lv.endless) put('nights', `Ночь ${g.night}`);
-  const p = lv.endless ? Math.min(100, Math.round((g.t - g.dawn) / (lv.time + 4) * 100)) : Math.min(100, Math.round(g.t / lv.time * 500) / 5);
+  const p = lv.endless ? Math.min(100, Math.round((g.t - g.dawn) / (lv.time + 4) * 100)) : Math.min(100, Math.round(g.t / (g.trial ? 60 : lv.time) * 500) / 5);
   if (shown.p !== p) { shown.p = p; $('fill').style.width = p + '%'; $('wave').setAttribute('aria-valuenow', Math.round(p)); }
-  if (shown.lv !== g.level) { shown.lv = g.level; $('marks').innerHTML = lv.big.map(x => `<i style="left:${x * 100}%"></i>`).join('') + (S.plan(g).storms || []).map(t => `<i class="storm" style="left:${t / lv.time * 100}%"></i>`).join(''); }
+  if (shown.lv !== g.level) { shown.lv = g.level; $('marks').innerHTML = (g.trial ? [0.6] : lv.big).map(x => `<i style="left:${x * 100}%"></i>`).join('') + (S.plan(g).storms || []).map(t => `<i class="storm" style="left:${t / lv.time * 100}%"></i>`).join(''); }
   const cold = g.storm > 0; if (shown.cold !== cold) { shown.cold = cold; $('frost').className = cold ? 'on' : ''; }
   for (const k of g.deck) { const poor = g.salt < CFG.jars[k].cost, el = $('card-' + k); if (el && shown[k] !== poor) { shown[k] = poor; el.classList.toggle('poor', poor); } }
 }
 // Очки докручиваются до настоящих, а множитель виден, пока тянется серия засола
 let counted = 0;
 function count() {
-  counted = g.score <= counted ? g.score : Math.min(g.score, counted + Math.max(1, (g.score - counted) * 0.12)); put('points', num(Math.round(counted)));
+  const tally = g.score + (g.stats.bonus || 0);
+  counted = tally <= counted ? tally : Math.min(tally, counted + Math.max(1, (tally - counted) * 0.12)); put('points', num(Math.round(counted)));
   const n = S.times(g), left = Math.ceil(g.hot / CFG.points.gap * 20) * 5; if (shown.times !== n) { shown.times = n; $('times').textContent = '×' + n; $('times').className = n > 1 ? 'on x' + n : ''; } if (n > 1 && shown.hot !== left) { shown.hot = left; $('times').style.setProperty('--left', left + '%'); }
 }
 // Строка с описанием. На широком экране она лежит поверх пола, поэтому через несколько секунд тает
@@ -394,13 +403,16 @@ function wing(k) {
   $('nightlist').innerHTML = CFG.levels.map((l, i) => (inWing(i, k) ? `<button data-level="${i}" class="${i === next ? 'next' : mask(i) ? 'won' : ''}"><i style="background-position:${PLACE[l.id].map(v => Math.max(0, Math.min(100, (v - 10) / 0.8))).join('% ')}%"><img src="${pics[ART[l.id]]}" alt=""></i><small>${l.endless ? '' : i >= YARD ? i - YARD + 1 : i + 1}</small><span>${l.name}${l.endless && saved.sum.nights ? `<em class="best">Ночей: ${saved.sum.nights}</em>` : ''}</span>${mask(i) ? caps(mask(i)) : ''}</button>` : '')).join('');
 }
 // Бабушкин альбом. Используем те же портреты и правила, что в бою.
-const chapters = { jars: 'Банки', foes: 'Враги', recipes: 'Рецепты', stamps: 'Достижения' };
+const chapters = { jars: 'Банки', foes: 'Враги', recipes: 'Рецепты', pairs: 'Пары', stamps: 'Достижения' };
 const counter = {
   spore: 'cuke', frost: 'cab', spiky: 'horse', bee: 'dill', puff: 'adj',
   ghost: 'honey', yeti: 'adj', magpie: 'cat', mole: 'cat', snowman: 'adj',
   mouse: 'cat', goat: 'cab', sled: 'cab', finch: 'dill', kara: 'adj'
 };
 const notes = {
+  tomato: 'За спиной у лука помидоры бьют сильнее. Не ставь их у самой двери, в упор им не размахнуться.',
+  clove: 'Ставь рядом с капустой. Она задержит гостей, а чеснок отбросит их обратно.',
+  onion: 'Поставь за стенкой из банок. Слёзы ослабят тех, кто её грызёт. Вскрой лук, если нужно выиграть пару секунд.',
   mush: 'Поставь их в тылу за капустой. Чем раньше закатаешь грузди, тем больше соли успеешь собрать.',
   apple: 'Ставь яблоки во втором, третьем или четвёртом ряду. Под короной они будут бить и по обоим соседним рядам.',
   kvas: 'Собери толпу перед капустой. Квас сам выберет, куда бросить пробку. Когда враги подойдут вплотную, вскрой его.'
@@ -413,10 +425,11 @@ function closeBook() {
 }
 function book(tab = 'jars', key) {
   if (!bookBack) bookBack = mode === 'pause' ? () => pause(true) : $('name') ? profile : menu;
+  if (tab === 'pairs') return pairBook(key);
   const foe = tab === 'foes', medal = tab === 'stamps', recipePage = tab === 'recipes';
   const keys = recipePage ? S.recipes : Object.keys(medal ? P.stamps : foe ? CFG.foes : CFG.jars);
   const catalog = !recipePage && !medal;
-  const locked = id => catalog && !knownTo(id);
+  const locked = id => catalog && !knownTo(id) && !(mode === 'pause' && g.deck.includes(id));
   const first = catalog && (keys.find(id => knownTo(id) && !P.noted(saved, id, CFG)) || keys.find(knownTo));
   const k = key || first || keys[0], name = id => locked(id) ? 'Пока не знакомы' : medal ? P.stamps[id][0] : (foe ? CFG.foes : CFG.jars)[id].name;
   const pic = id => pics[medal ? P.stamps[id][2] : id], has = id => saved.stamps.includes(id);
@@ -446,12 +459,29 @@ function book(tab = 'jars', key) {
       : ` из ${need} · За заметку +${P.ALBUM.pay} очков${bar(n / need)}`}</div>`;
   }
   show(`<div id="book" data-tab="${tab}" data-key="${k}">
-    <nav>${Object.entries(chapters).map(([id,t]) => `<button data-chapter="${id}" aria-pressed="${tab === id}">${t}</button>`).join('')}</nav>
+    ${bookTabs(tab)}
     <div class="leaves"><div class="leaf"><h2>Бабушкин альбом</h2><div class="portraits">${list}</div>
     <small>${medal ? `Печатей ${saved.stamps.length} из ${keys.length}` : recipePage ? `Открыто ${P.known(saved,CFG).length} из ${keys.length}` : `Заметок ${notedAll()} из ${Object.keys(NOTES).length}`}</small></div>
     <article class="leaf" aria-live="polite"><img class="drawing ${locked(k) ? 'unknown' : medal && !has(k) ? 'dim' : ''}" src="${pic(k)}" alt=""><h3>${name(k)}</h3>${body}</article></div>
     <div class="turn"><button data-entry="${keys.at(keys.indexOf(k)-1)}" aria-label="Предыдущий лист">←</button><button id="closeBook" class="main">Закрыть альбом</button><button data-entry="${keys[(keys.indexOf(k)+1)%keys.length]}" aria-label="Следующий лист">→</button></div></div>`, 'album');
 }
+const bookTabs = tab => `<nav>${Object.entries(chapters).map(([id,t]) => `<button data-chapter="${id}" aria-pressed="${tab === id}">${t}</button>`).join('')}</nav>`;
+function pairBook(key) {
+  const list = CFG.pairs, i = Math.max(0,list.findIndex(([k]) => k === key));
+  const [a,b,bonus] = list[i], label = (x,y) => CFG.jars[x].name + ' + ' + CFG.jars[y].name;
+  const art = (x,y) => `<img src="${pics[x]}" alt="">+<img src="${pics[y]}" alt="">`;
+  show(`<div id="book" data-tab="pairs" data-key="${a}">${bookTabs('pairs')}
+    <div class="leaves"><div class="leaf"><h2>Соседи по полке</h2>
+      <div class="duets">${list.map(([x,y],n) => `<button data-entry="${x}" title="${label(x,y)}" aria-label="${label(x,y)}" aria-pressed="${n===i}">${art(x,y)}</button>`).join('')}</div>
+      <small>Ставь бок о бок или друг за другом.</small></div>
+      <article class="leaf"><div class="duet">${art(a,b)}</div><h3>${label(a,b)}</h3><p>${bonus}</p>
+        <p>Бирюзовое кольцо отмечает усиленную банку. На морозе пара не работает, пока одна из банок во льду.</p>
+        <div class="memo"><strong>Цепочка вскрытий</strong><p>Вскрой следующую банку за 2,5 секунды. Каждый шаг даёт ещё 15% к удару, 5 соли и 10 очков. С четвёртой банки бонус не растёт.</p>
+        <p>Гость на пересечении луж теряет ещё 6 здоровья в секунду, если нет доспеха.</p></div>
+      </article></div>
+    <div class="turn"><button data-entry="${list.at(i-1)[0]}" aria-label="Предыдущая пара">←</button><button id="closeBook" class="main">Закрыть альбом</button><button data-entry="${list[(i+1)%list.length][0]}" aria-label="Следующая пара">→</button></div></div>`, 'album');
+}
+
 function bookClick(b) {
   const { tab, key } = $('book').dataset;
   if (b.id === 'closeBook') return closeBook();
@@ -468,6 +498,7 @@ function lvTaskHint() {
   return (S.outside(g) ? 'Карачун' : 'Йети') + ' здесь! Для крышки добей его в рассоле.';
 }
 function progressText() {
+  if (g.trial) return `${g.stats.volley >= 3 ? '✓ ' : ''}Цепочка ${g.stats.volley || 0}/3`;
   const l = CFG.levels[g.level], t = l.task;
   if (!t) return `Ночей ${g.night - 1} / ${l.goals.find(n => n >= g.night) || l.goals.at(-1)}`;
   const n = g.stats[t.stat], limit = t.most !== undefined;
@@ -475,6 +506,7 @@ function progressText() {
   return `${mark}${taskNames[t.stat]} ${n}${limit ? ' (макс. ' + t.most + ')' : '/' + t.least}`;
 }
 function taskLine() {
+  if (g.trial) return `<p>Вскрой три банки подряд. Лучшая цепочка — ${g.stats.volley || 0}.</p>`;
   const t = CFG.levels[g.level].task;
   return `<p class="taskline">${t ? t.text : 'Продержись как можно дольше'} · <strong>${progressText()}</strong></p>`;
 }
@@ -492,11 +524,23 @@ function retry() {
 }
 
 
+function taste() {
+  g = S.trial(); mode = 'brief'; hover = null; view.reset(); cards(); choose('tomato');
+  const samples = [['tomato','Помидоры','Бросают по дуге. Рядом с луком бьют на 30% сильнее.'],
+    ['onion','Лук','Ослабляет укусы врагов вокруг. Вскрой, чтобы оглушить их.'],
+    ['clove','Чеснок','Отпугивает гостей. С капустой делает это на треть чаще.']];
+  show(`<div class="cloth"></div><h2><small>Пробная ночь · 0.4</small>Ядрёный рассол</h2>
+    <div class="samples">${samples.map(([k,title,desc])=>`<div><img src="${pics[k]}" alt=""><b>${title}</b><p>${desc}</p></div>`).join('')}</div>
+    <p>Первые гости идут по середине. Поставь помидоры в третьем ряду, а лук прямо перед ними. Бирюзовое кольцо покажет, что пара работает.</p>
+    <p><strong>Задание</strong> · Вскрой три зрелые банки подряд с перерывами до 2,5 секунды.</p>
+    <p class="fine">Проба не меняет профиль и не заменяет сохранённую ночь.</p>
+    <div class="go"><button id="start" class="main">Попробовать</button><button id="tomenu">В меню</button></div>`);
+}
 function menu() {
   mode = 'menu'; tableau(); view.reset(); cards(); choose('cuke'); const next = CFG.levels.findIndex((l, i) => !mask(i) && !l.endless), half = halted();
   show(`<h1><img src="assets/ui/logo.webp" alt="Рассол"></h1><p class="tagline">Погреб глубоко под землёй, наверху зима, и снегом выбило дверь. Отбей бочки, потом выбирайся во двор. Банки можно закатывать до короны или вскрывать врагам прямо под нос.</p>
     <div class="own">${badge()}${larder()}${jobs()}${today()}</div>${!saved.points && save.where === 'browser' ? '<p class="risk">Уже играл раньше? <button id="safe">Верни профиль</button></p>' : ''}${saved.points > 0 && ['browser', 'file-ask', 'file-off'].includes(save.where) ? `<p class="risk">${save.where === 'browser' ? 'Профиль лежит только в этом браузере.' : 'Профиль сейчас не пишется в файл.'} <button id="safe">Сберечь его</button></p>` : ''}<div class="go">${half ? `<button class="main" id="goon">Продолжить<small>${place(half.g)}</small></button>` : `<button class="main" data-level="${Math.max(next, 0)}">Играть</button>`}<button id="works" class="gear${afford() ? ' due' : ''}" aria-label="Ремонт погреба">${HAMMER}<span>Ремонт</span></button><button id="album" class="gear" aria-label="Альбом">${BOOK}<span>Альбом</span></button><button id="settings" class="gear" aria-label="Настройки">${GEAR}<span>Настройки</span></button></div>
-    <div class="ways" role="tablist" aria-label="Локация">${[['cellar', 'Погреб'], ['yard', 'Двор']].map(([k, name]) => `<button role="tab" data-wing="${k}">${name}<em>${lids(k)}</em></button>`).join('')}</div><div class="nights" id="nightlist"></div>`, 'poster'); wing(half ? S.outside(half.g) : came < 0 || next === YARD ? next >= YARD : came >= YARD);
+    <div class="ways" role="tablist" aria-label="Локация">${[['cellar', 'Погреб'], ['yard', 'Двор']].map(([k, name]) => `<button role="tab" data-wing="${k}">${name}<em>${lids(k)}</em></button>`).join('')}<button id="taste" title="Пробная ночь «Ядрёный рассол»"><img alt="" src="${pics.tomato}">Проба 0.4</button></div><div class="nights" id="nightlist"></div>`, 'poster'); wing(half ? S.outside(half.g) : came < 0 || next === YARD ? next >= YARD : came >= YARD);
 }
 // ---------- профиль ----------
 const FACE = { cat: 'Кот', crown: 'Огурец в короне' }, faceName = k => FACE[k] || (CFG.jars[k] || CFG.foes[k]).name;
@@ -589,7 +633,7 @@ function profile() {
     <h3>Где хранится профиль</h3><section id="keep">${keep()}</section><p id="kept" class="fine" role="status"></p>
     <section id="move" hidden><h3>Перенос профиля</h3><p>Скопируй код, открой игру на другом устройстве, вставь его в это же поле и нажми «Загрузить». При загрузке ничего не теряется: из двух профилей берутся лучшие результаты.</p>
       <textarea id="code" rows="3" spellcheck="false" autocomplete="off" aria-label="Код профиля"></textarea><div class="pairbtn"><button id="copy">Скопировать</button><button id="paste">Загрузить</button></div><p id="moved" role="status"></p></section>
-    <div class="go"><button class="main" id="tomenu">В меню</button><button id="tomove">Перенести</button></div><p class="fine">0.3 · Бабушкин альбом${build ? ` · Сборка ${build}` : ''}</p>`);
+    <div class="go"><button class="main" id="tomenu">В меню</button><button id="tomove">Перенести</button></div><p class="fine">0.4 · Ядрёный рассол${build ? ` · Сборка ${build}` : ''}</p>`);
   $('name').value = saved.name;
 }
 function takeFace(k) {
@@ -609,7 +653,7 @@ function paste() {
 }
 // Очки за бой: из чего сложились, рекорд и насколько подвинули звание
 function scored(q) {
-  const parts = [['враги', q.foes], ['целые бочки', q.kegs], ['задание', q.task], ['ночи', q.nights]].filter(([, n]) => n).map(([name, n]) => `${name} ${num(n)}`).join(', '), up = q.now.i > q.was.i, open = up ? P.RANKS.slice(q.was.i + 1, q.now.i + 1).flatMap(r => r.faces) : [];
+  const parts = [['враги', q.foes], ['цепочки', q.volley], ['целые бочки', q.kegs], ['задание', q.task], ['ночи', q.nights]].filter(([, n]) => n).map(([name, n]) => `${name} ${num(n)}`).join(', '), up = q.now.i > q.was.i, open = up ? P.RANKS.slice(q.was.i + 1, q.now.i + 1).flatMap(r => r.faces) : [];
   const record = q.top ? (q.had ? `<strong>Новый рекорд!</strong> Прошлый был ${num(q.had)}.` : g.day ? '' : '<strong>Первый рекорд этой ночи.</strong>') : q.had ? `Рекорд ${g.day ? 'дня' : 'ночи'}: ${num(q.had)}.` : '';
   return `<div class="scored"><p class="sum"><b id="sum">${num(q.sum)}</b> очков</p><p>${parts ? parts[0].toUpperCase() + parts.slice(1) + '. ' : ''}${q.k !== 1 ? `${CFG.modes[g.mode].name}: ×${num(q.k)}. ` : ''}${record}</p>${q.day ? `<p class="streak"><strong>+${num(q.day)}</strong> за вызов дня. Дней подряд: ${saved.day.run}.</p>` : ''}
     ${q.newNotes.length ? `<div class="pair gift">${q.newNotes.map(k => row(pics[k], `Новая заметка: ${(CFG.jars[k] || CFG.foes[k]).name}`, [NOTES[k], `<i class="gold">+${P.ALBUM.pay} очков</i>`])).join('')}</div>` : ''}<ul class="orders" aria-label="Заказы">${q.list.map(o => order(o, true)).join('')}</ul>${q.recipes.length ? `<div class="pair gift">${q.recipes.map(k => row(pics[k], `Новый рецепт: ${CFG.jars[k].name}`, [ABOUT[k].up[0]])).join('')}</div>` : ''}
@@ -652,12 +696,14 @@ function takeMode(k) { opts.mode = k; apply(); deal(g.level, g.seed, g.deck); $(
 // Полка с банками показывается, когда есть новые рецепты: лишние остаются дома
 function rack() {
   const all = poolFor(g.level); if (all.length === CFG.levels[g.level].jars.length) return '';
-  return `<b>${all.length > CFG.deck.slots ? `Возьми с собой ${CFG.deck.slots} банок из ${all.length}` : 'С собой берёшь'}</b><div class="things rack">${all.map(k => `<button data-jar="${k}" aria-pressed="${g.deck.includes(k)}" aria-label="${CFG.jars[k].name}"><img src="${pics[k]}" alt="">${CFG.jars[k].after ? '<small class="new">Новая</small>' : ''}</button>`).join('')}</div><p id="jartext">${rackText()}</p>`;
+  return `<b>${all.length > CFG.deck.slots ? `Возьми с собой ${CFG.deck.slots} банок из ${all.length}` : 'С собой берёшь'}</b><div class="things rack">${all.map(k => `<button data-jar="${k}" aria-pressed="${g.deck.includes(k)}" aria-label="${CFG.jars[k].name}"><img src="${pics[k]}" alt=""></button>`).join('')}</div><p id="jartext">${rackText()}</p>`;
 }
 // Кому из врагов сцены в этом наборе нечем ответить
 function rackText(k) {
   const mix = Object.keys(CFG.levels[g.level].mix), bare = [...new Set(mix.map(f => CFG.foes[f].weak).filter(w => w && !g.deck.includes(w) && CFG.levels[g.level].jars.includes(w)))].map(w => `«${CFG.jars[w].name}»: ${mix.filter(f => CFG.foes[f].weak === w).map(f => CFG.foes[f].name.toLowerCase()).join(', ')}`);
-  return (k ? `<strong>${CFG.jars[k].name}</strong>. ${ABOUT[k].up[0]} ` : '') + (g.deck.length < CFG.deck.slots && poolFor(g.level).length > g.deck.length ? `Свободных мест: ${Math.min(CFG.deck.slots, poolFor(g.level).length) - g.deck.length}. ` : '') + (bare.length ? `<i class="red">Дома осталось то, что нужно против гостей. ${bare.join('; ')}.</i>` : k ? '' : 'Нажми на банку, чтобы убрать её или взять.');
+  const pairs = CFG.pairs.filter(([a,b]) => k ? a === k || b === k : g.deck.includes(a) && g.deck.includes(b));
+  const advice = pairs.map(([a,b,desc]) => k ? `Сосед — ${CFG.jars[a === k ? b : a].name}. ${desc}` : `${CFG.jars[a].name} + ${CFG.jars[b].name}`).join(k ? ' ' : ', ');
+  return (k ? `<strong>${CFG.jars[k].name}</strong>. ${ABOUT[k].up[0]} ` : '') + (advice ? k ? `${advice} ` : `<strong>Пары</strong> · ${advice}. ` : '') + (g.deck.length < CFG.deck.slots && poolFor(g.level).length > g.deck.length ? `Свободных мест: ${Math.min(CFG.deck.slots, poolFor(g.level).length) - g.deck.length}. ` : '') + (bare.length ? `<i class="red">Дома осталось то, что нужно против гостей. ${bare.join('; ')}.</i>` : k ? '' : 'Нажми на банку, чтобы убрать её или взять.');
 }
 function takeJar(k) {
   const on = g.deck.includes(k), deck = on ? g.deck.filter(q => q !== k) : poolFor(g.level).filter(q => q === k || g.deck.includes(q));
@@ -692,23 +738,39 @@ function brief(level) {
   show(`<div class="cloth"></div><h2><small>${lv.endless ? 'Зима без конца' : nightOf(level)}${saved.best[lv.id] ? `, рекорд ${num(saved.best[lv.id])}` : ''}</small>${lv.name}</h2><div class="pair">${[jar, ...news, bad].filter(Boolean).join('')}</div>${goals}${lv.endless ? '' : `<section id="mode">${modes()}</section>`}<section id="rack" class="shelf">${rack()}</section><section id="shelf" class="shelf">${shelf()}</section>${warning()}<div class="go"><button class="main" id="start">${lv.yard ? 'Во двор!' : 'В погреб!'}</button><button id="tomenu">В меню</button></div>`);
 }
 function start() {
-  wake(); drop(); pressed = hotTill = 0;
+  wake(); if (!g.trial) drop(); pressed = hotTill = 0;
   SFX.lid(); mode = 'play'; acc = 0; rung = new Set(); view.intro(); $('panel').hidden = true; $('pause').setAttribute('aria-pressed', false); cv.focus({ preventScroll: true });
   scene(2900);
+  if (g.trial) tip('Начни с помидоров и лука в третьем ряду.', 4600);
   if (g.level === 0 && !g.day) tip('Выбери клетку слева и поставь огурец. Враги придут справа.', 5000);
   if (g.cat && !g.day && CFG.levels[g.level].id === 'cat') tip('Кот ещё спит на печи. Подкинь полено, и он выспится втрое быстрее.', 6000);
   if (g.lamp && !hinted.carry) tip(S.outside(g) ? 'Выбери карточку с жаровней, а потом клетку: она переедет туда и растопит сугробы вокруг.' : 'Выбери карточку с фонарём, а потом клетку: он переедет туда.', 6000);
 }
+const nextLevel = () => g.level === levelOf('boss') ? YARD : g.level === levelOf('kara') ? levelOf('long') : g.level + 1;
+function nextButton() {
+  const l = CFG.levels[nextLevel()];
+  const lead = {open:'Вскрой банку у толпы', dark:'Зажги фонарь', stove:'Разожги печь', cat:'Выпусти кота', yard:'Согрей грядки', long:'Сколько ночей продержишься?'};
+  const text = lead[l.id] || (l.fresh ? 'Новая банка · ' + CFG.jars[l.fresh].name : l.foe ? 'В гостях · ' + CFG.foes[l.foe].name : l.name);
+  return `<button class="main" id="next"><img src="${pics[l.fresh || ART[l.id]]}" alt=""><span>${l.id === 'yard' ? 'Во двор!' : l.endless ? l.name : 'Следующая ночь'}<small>${text}</small></span></button>`;
+}
 function finish() {
-  if (g.status === 'play' || mode !== 'play') return; mode = 'over'; drop();
+  if (g.status === 'play' || mode !== 'play') return; mode = 'over';
+  if (g.trial) {
+    show(`<div class="cloth"></div><h2><small>Пробная ночь</small>${g.status === 'won' ? 'Отбились!' : 'Погреб не удержали'}</h2>
+      <p>${g.stats.volley >= 3 ? 'Три банки подряд! Бабушка одобряет.' : 'В следующий раз дай трём банкам созреть и вскрой их одну за другой.'}</p>
+      ${facts()}<p>Выполняй заказы, чтобы взять новинки в обычный бой. Помидоры откроются за 3 заказа, чеснок за 6, лук за 10.</p>
+      <div class="go"><button id="taste">Повторить пробу</button><button class="main" id="tomenu">В меню</button></div>`);
+    return;
+  }
+  drop();
   const lv = CFG.levels[g.level]; if (lv.endless) return tally();
   const won = g.status === 'won', last = lv.id === 'boss' || lv.id === 'kara', got = S.lids(g), had = total(), q = P.add(saved, g, S); store();
   show(`<div class="cloth"></div><h2><small>${g.day ? 'Вызов дня' : nightOf(g.level)}. ${lv.name} · ${CFG.modes[g.mode || 'norm'].name}</small>${won ? (last && !g.day ? lv.yard ? 'Карачун отступил!' : 'Отбились! Зима отступила' : `Отбились${saved.name ? ', ' + esc(saved.name) : ''}!`) : lv.yard ? 'Двор не удержали' : 'Погреб не удержали'}</h2>${won || g.lastLeak ? '' : '<p>Все бочки разбиты. Закатывай стрелков пораньше, а банку, которую вот-вот сгрызут, вскрывай прямо под носом у врага.</p>'}
     ${won ? `<ul class="goals big">${['Ночь позади', `Бочек уцелело: ${g.barrel}\u00a0из\u00a0${CFG.barrel}`, lv.task.text + ' · ' + progressText()].map((text, i) => `<li class="${got[i] ? 'on' : ''}" style="--n:${i}"><u></u>${text}</li>`).join('')}</ul>` : ''}
     ${report(q)}${scored(q)}${facts()}${gift(had)}
-    <div class="go">${won && !g.day ? `<button class="main" id="next">${!last ? 'Следующая ночь' : lv.yard ? 'Долгая зима' : 'Во двор!'}</button>` : ''}<button ${won && !g.day ? '' : 'class="main"'} id="again">${g.day ? 'Ещё раз' : 'Новый расклад'}</button>${g.day ? '' : '<button id="retry">Тот же расклад</button>'}${mend()}<button id="tomenu">В меню</button></div>`); roll(q);
+    <div class="go">${won && !g.day ? nextButton() : ''}<button ${won && !g.day ? '' : 'class="main"'} id="again">${g.day ? 'Ещё раз' : 'Новый расклад'}</button>${g.day ? '' : '<button id="retry">Тот же расклад</button>'}${mend()}<button id="tomenu">В меню</button></div>`); roll(q);
 }
-function facts() { const s = g.stats; return `<dl>${[['Врагов побито', s.killed], ['Из них засолено', s.salted], ['Лучшая серия засола', s.series], ['Закатано и вскрыто', `${s.raised} / ${s.opened}`]].map(r => `<div><dd>${r[1]}</dd><dt>${r[0]}</dt></div>`).join('')}</dl>`; }
+function facts() { const s = g.stats; return `<dl>${[['Врагов побито', s.killed], ['Из них засолено', s.salted], ['Лучшая серия засола', s.series], ['Цепочка вскрытий', s.volley || 0], ['Закатано и вскрыто', `${s.raised} / ${s.opened}`]].map(r => `<div><dd>${r[1]}</dd><dt>${r[0]}</dt></div>`).join('')}</dl>`; }
 // Что открылось в кладовой с тех пор, как крышек было had
 function gift(had) {
   const n = total(), all = Object.entries(CFG.shelf.things), fresh = all.filter(([, q]) => q.at > had && q.at <= n), next = all.find(([, q]) => q.at > n);
@@ -760,7 +822,7 @@ function unbuild() { const n = P.paid(saved, CFG); P.unbuild(saved); store(); ag
 // Бой пишется в браузер каждые пару секунд, поэтому обновление страницы его не убивает. left: игрок ушёл в меню сам
 const FIGHT = 'rassol-fight'; let kept = 0;
 function hold(left = false) {
-  if (g.tableau || g.status !== 'play' || !['play', 'pause', 'trick'].includes(mode)) return;
+  if (g.trial || g.tableau || g.status !== 'play' || !['play', 'pause', 'trick'].includes(mode)) return;
   try { localStorage.setItem(FIGHT, JSON.stringify({ g: { ...g, events: [] }, hinted, rung: [...rung], left })); } catch { /* без сохранений */ }
 }
 const drop = () => { try { localStorage.removeItem(FIGHT); } catch { /* без сохранений */ } };
@@ -814,10 +876,11 @@ function unwipe() { const old = former(); if (!old) return; old.era = saved.era;
 $('sheet').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if ($('book')) return bookClick(b);
+  if (b.id === 'taste') return taste();
   if (b.id === 'album') return book();
   if (b.id === 'medals') return book('stamps', saved.stamp);
   if (b.id === 'retry') return retry();
-  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.wing) wing(b.dataset.wing); else if (b.dataset.mode) takeMode(b.dataset.mode); else if (b.dataset.build) construct(b.dataset.build); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.jar) takeJar(b.dataset.jar); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ settings, done, reset, wipeask: () => wiping(true), nowipe: () => wiping(), wipeout, unwipe, start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), safe, fileup, filenew: () => toFile(save.create), fileopen: () => toFile(save.open), fileallow: () => toFile(save.allow), filedown: () => save.download(), tomenu: leave, goon: () => goon(), works, unbuild, next: () => brief(g.level === levelOf('boss') ? YARD : g.level === levelOf('kara') ? levelOf('long') : g.level + 1), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
+  if (b.dataset.level) brief(+b.dataset.level); else if (b.dataset.wing) wing(b.dataset.wing); else if (b.dataset.mode) takeMode(b.dataset.mode); else if (b.dataset.build) construct(b.dataset.build); else if (b.dataset.thing) takeThing(b.dataset.thing); else if (b.dataset.jar) takeJar(b.dataset.jar); else if (b.dataset.face) takeFace(b.dataset.face); else if (b.dataset.trick) takeTrick(b.dataset.trick); else ({ settings, done, reset, wipeask: () => wiping(true), nowipe: () => wiping(), wipeout, unwipe, start, pantry, profile, orders, daily, tomove, copy, paste, resume: () => pause(false), safe, fileup, filenew: () => toFile(save.create), fileopen: () => toFile(save.open), fileallow: () => toFile(save.allow), filedown: () => save.download(), tomenu: leave, goon: () => goon(), works, unbuild, next: () => brief(nextLevel()), again: () => { if (g.day) daily(); else brief(g.level); start(); } })[b.id]?.();
 });
 for (const type of ['pointerover', 'focusin']) $('sheet').addEventListener(type, e => { const k = e.target.closest('button')?.dataset.thing; if (k && (type === 'focusin' || e.pointerType === 'mouse')) $('thing').innerHTML = thingText(g.kit, k); const j = e.target.closest('button')?.dataset.jar; if (j && (type === 'focusin' || e.pointerType === 'mouse')) $('jartext').innerHTML = rackText(j); });
 $('sheet').addEventListener('input', e => { if (e.target.id === 'name') { saved.name = P.tidy(e.target.value); store(); } });
@@ -870,6 +933,14 @@ function advance(dt) {
   for (const e of g.events.splice(0)) react(e);
   if (g.offer) return offer();
   if (!hinted.mold && g.status === 'play' && g.mold.some(Boolean)) { hinted.mold = 1; tip('Плесень! Она заражает банки рядом. Вскрой по соседству зрелую: рассол всё смоет.', 6000); }
+  if (opts.hints && !hinted.opening && !saved.sum.opened) {
+    const chance = S.opening(g);
+    if (chance) {
+      hinted.opening = true;
+      view.react({type:'opening',id:chance.id},g);
+      tip((chance.n > 1 ? 'Гости сбились в кучу! ' : 'Гость ослаб! ') + 'Нажми на банку в рыжем кольце и выбери «Вскрыть».', 4200);
+    }
+  }
   if (!hinted.ripe && g.level === 0 && g.jars.some(j => j && S.stage(j) === 'ripe')) { hinted.ripe = 1; tip('Кольцо пожелтело: банка созрела. Нажми на неё и выбери, закатать или вскрыть.', 7000); }
 }
 function frame(now) {
@@ -901,6 +972,6 @@ async function boot(state) {
   requestAnimationFrame(frame); save.init();
 }
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => (mode === 'play' || mode === 'pause' ? { g: { ...g, events: [] }, hinted } : {}));
+hot?.snapshot?.(() => (!g.trial && (mode === 'play' || mode === 'pause') ? { g: { ...g, events: [] }, hinted } : {}));
 window.RassolGame = { save, music: () => music && { ...music.now, state: ac.state }, state: () => g, mode: () => mode, advance, brief, start, view: () => view };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);

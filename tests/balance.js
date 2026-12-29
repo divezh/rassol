@@ -80,7 +80,7 @@ function tryRaise(g, policy) {
   let best = null;
   each(g, (j, r, c) => {
     const why = S.canRaise(g, r, c); if (why && why !== 'salt') return;
-    const base = { cuke: 5, cab: 2.5, horse: g.foes.some(f => f.kind === 'spiky' && f.row === r) ? 6 : 3, dill: g.foes.some(f => CFG.foes[f.kind].flies) ? 4 : 2, honey: 1.5, adj: 0, mush: 3, apple: 3.5, kvas: 3.5 }[j.kind];
+    const base = { cuke: 5, cab: 2.5, horse: g.foes.some(f => f.kind === 'spiky' && f.row === r) ? 6 : 3, dill: g.foes.some(f => CFG.foes[f.kind].flies) ? 4 : 2, honey: 1.5, adj: 0, mush: 3, apple: 3.5, kvas: 3.5, tomato: 4, onion: 2.5, clove: 3 }[j.kind];
     const v = base + Math.min(3, load(g, r) / 200) - j.lv * 0.5 + (pressed(g, r, c) ? 4 : 0); if (base && (!best || v > best.v)) best = { v, r, c };
   });
   return !!best && !S.raise(g, best.r, best.c);
@@ -108,7 +108,7 @@ function trySave(g) {
 }
 
 function tryPlace(g, basic, only) {
-  if (!only && !basic && !g.offer) for (const [k, most, cols] of [['mush', 4, [-1, 0]], ['kvas', 5, [0, 1, -1]], ['apple', 5, [3, 4, 2]]]) {
+  if (!only && !basic && !g.offer) for (const [k, most, cols] of [['mush', 4, [-1, 0]], ['tomato', 5, [1, 0, -1]], ['onion', 3, [2, 3, 4]], ['clove', 3, [4, 5, 3]], ['kvas', 5, [0, 1, -1]], ['apple', 5, [3, 4, 2]]]) {
     if (!has(g, k) || g.jars.filter(j => j && j.kind === k).length >= most || (k !== 'mush' && g.t < 25)) continue;
     const rows = [...Array(ROWS).keys()].filter(r => k === 'mush' || !g.jars.some((j, i) => j && j.kind === k && rowOf(i) === r)).sort((a, b) => load(g, b) - load(g, a));
     for (const c of cols) for (const r of rows) if (!g.jars[idx(r, c)] && !g.mold[idx(r, c)] && !g.drifts[idx(r, c)]) return !S.place(g, k, r, c);
