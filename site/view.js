@@ -867,6 +867,7 @@ export async function createView(canvas, onProgress, calm = matchMedia('(prefers
     }
     if (e.type === 'eaten') { spray('glass', d, c, 0.35, 9, { v: 2.6, up: 3.2, s0: 0.16, s1: 0.28, life: 0.9 }); spray('#disc', d, c, 0.3, 12, { v: 2, up: 2.4, cols: DROPS.cuke }); shake = Math.max(shake, 4); }
     if (e.type === 'kill') { const w = walkers.get(e.id); if (w) w.dead = e.kind !== 'magpie'; if (e.kind === 'magpie') spray('#shard', d, c, w?.z || 1, 16, { v: 2.2, up: 2, g: 2.4, s0: 0.1, s1: 0.2, life: 1.3, cols: GORE.magpie }); const boss = e.kind === 'yeti'; spray('#disc', d, c, 0.45, boss ? 46 : 10, { v: boss ? 5 : 2.4, up: boss ? 6 : 3.4, s0: 0.05, s1: 0.13, cols: GORE[e.kind] }); spray('smoke', d, c, 0.4, boss ? 22 : 5, { v: boss ? 3 : 1.1, up: 1, g: 0, s0: 0.25, s1: 0.5, grow: 1, life: 0.7, alpha: 0.65 }); if (e.kind === 'frost' || e.kind === 'spiky') spray('shards', d, c, 0.5, 4, { v: 2.4, up: 3, s0: 0.2, s1: 0.34 }); if (boss) shake = 18; }
+    if (e.type === 'hoop') { spray('#shard', d, KEG, 0.5, 18, { v: 3, up: 4, s0: 0.06, s1: 0.14, life: 0.9, cols: [[1, 0.8, 0.35], [0.8, 0.5, 0.2]] }); wave(d, KEG, 1.3, [1, 0.75, 0.3]); shake = Math.max(shake, 7); return; }
     if (e.type === 'leak') { spray('stave', d, KEG, 0.5, 9, { v: 3, up: 4.6, s0: 0.7, s1: 0.95, life: 1.2 }); splash('cuke', d, KEG, 2.4, true); shake = 14; }
     if (e.type === 'ice') { spray('shards', d, c, 0.6, 4, { v: 1.8, up: 2.2, s0: 0.16, s1: 0.26 }); wave(d, c, 0.8, [0.6, 0.85, 1]); }
     if (e.type === 'snowball') {

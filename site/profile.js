@@ -75,11 +75,12 @@
 
   // Из старого сохранения или чужого кода собирает исправный профиль, всё незнакомое отбрасывает
   function clean(raw, CFG) {
-    const q = obj(raw), p = { v: 3, era: int(q.era), name: tidy(q.name), face: 'cuke', points: int(q.points), lids: {}, best: {}, kit: [], deck: [], sum: {}, day: { on: '', best: 0, won: '', run: 0, most: 0 }, orders: { done: 0, next: 0, last: '', list: [] } };
+    const q = obj(raw), p = { v: 3, era: int(q.era), name: tidy(q.name), face: 'cuke', points: int(q.points), lids: {}, best: {}, kit: [], deck: [], home: { n: 0 }, sum: {}, day: { on: '', best: 0, won: '', run: 0, most: 0 }, orders: { done: 0, next: 0, last: '', list: [] } };
     if (faces(p.points).includes(q.face)) p.face = q.face;
     for (const l of CFG.levels) { const lids = int(obj(q.lids)[l.id]) & 7, best = int(obj(q.best)[l.id]); if (lids) p.lids[l.id] = lids; if (best) p.best[l.id] = best; }
     if (Array.isArray(q.kit)) p.kit = [...new Set(q.kit)].filter(k => typeof k === 'string' && Object.hasOwn(CFG.shelf.things, k));
     if (Array.isArray(q.deck)) p.deck = [...new Set(q.deck)].filter(k => typeof k === 'string' && Object.hasOwn(CFG.jars, k));
+    p.home.n = int(obj(q.home).n); for (const k of Object.keys(CFG.home)) { const n = Math.min(CFG.home[k].price.length, int(obj(q.home)[k])); if (n) p.home[k] = n; }
     for (const k of [...SUMS, ...TOPS]) p.sum[k] = int(obj(q.sum)[k]);
     p.sum.nights = Math.max(p.sum.nights, int(q.nights)); // раньше рекорд ночей лежал отдельно
     const d = obj(q.day), o = obj(q.orders); for (const k of ['on', 'won']) if (DATE.test(d[k])) p.day[k] = d[k]; for (const k of ['best', 'run', 'most']) p.day[k] = int(d[k]);
@@ -89,7 +90,7 @@
   }
 
   // Записывает бой в профиль: очки, счётчики, заказы. У вызова дня свой рекорд на день и своя серия, рекорды и крышки сцен он не трогает.
-  // Очки идут в копилку даже за проигрыш, а рекорд сцены ставит только снятый дубль; в долгой зиме любой
+  // Очки идут в копилку даже за проигрыш, а рекорд сцены ставит только выигранный бой; в долгой зиме любой
   function add(p, g, S) {
     const lv = S.CFG.levels[g.level], q = S.points(g), won = g.status === 'won', D = S.CFG.day, day = g.day, had = day ? (p.day.on === day ? p.day.best : 0) : p.best[lv.id] || 0, was = rank(p.points);
     const orders = p.orders.list.map(o => ({ ...o, was: o.have, now: Math.min(o.n, got(o, g.stats)) })), ready = orders.filter(o => o.now >= o.n); q.orders = ready.reduce((s, o) => s + o.pay, 0); q.day = 0;
@@ -108,6 +109,13 @@
     return { ...q, all: q.sum + q.orders + q.day, list: orders, recipes: known(p, S.CFG).filter(k => !knew.includes(k)), had, top, was, now: rank(p.points) };
   }
 
+  // Ремонт погреба. Очки для звания не убывают: свободные считаются как разница с потраченным. home.n растёт с каждой переделкой, по нему видно, чья копия новее
+  const paid = (p, CFG) => Object.keys(CFG.home).reduce((s, k) => s + CFG.home[k].price.slice(0, p.home[k] || 0).reduce((a, b) => a + b, 0), 0);
+  const purse = (p, CFG) => Math.max(0, p.points - paid(p, CFG));
+  const price = (p, k, CFG) => CFG.home[k].price[p.home[k] || 0] || 0; // ноль: ступени кончились
+  function build(p, k, CFG) { const n = price(p, k, CFG); if (!n || purse(p, CFG) < n) return false; p.home[k] = (p.home[k] || 0) + 1; p.home.n++; return true; }
+  function unbuild(p) { p.home = { n: p.home.n + 1 }; }
+
   // Сливает два профиля: из каждой пары берётся большее, поэтому ничего не теряется и один код можно загружать сколько угодно раз
   // Игрок начал с нуля: у нового профиля эра больше, и прежние копии с других устройств его не воскрешают
   function merge(a, b) {
@@ -115,7 +123,7 @@
     const p = structuredClone(a), rise = (x, y) => { for (const k of Object.keys(y)) x[k] = Math.max(x[k] || 0, y[k]); };
     p.points = Math.max(a.points, b.points); rise(p.best, b.best); rise(p.sum, b.sum);
     for (const k of Object.keys(b.lids)) p.lids[k] = (p.lids[k] || 0) | b.lids[k];
-    if (b.name) p.name = b.name; if (b.points >= a.points) p.face = b.face; if (!p.kit.length) p.kit = [...b.kit]; if (!p.deck.length) p.deck = [...b.deck];
+    if (b.name) p.name = b.name; if (b.points >= a.points) p.face = b.face; if (!p.kit.length) p.kit = [...b.kit]; if (!p.deck.length) p.deck = [...b.deck]; if (b.home.n > a.home.n) p.home = { ...b.home };
     const x = p.day, y = b.day, most = Math.max(x.most, y.most); if (y.won > x.won || (y.won === x.won && y.run > x.run)) { x.won = y.won; x.run = y.run; } if (y.on > x.on || (y.on === x.on && y.best > x.best)) { x.on = y.on; x.best = y.best; } x.most = most; if (b.orders.done > p.orders.done) p.orders = structuredClone(b.orders);
     return p;
   }
@@ -127,7 +135,7 @@
     try { const raw = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(code.slice(PREFIX.length)), c => c.charCodeAt(0)))); return raw && typeof raw === 'object' && !Array.isArray(raw) ? clean(raw, CFG) : null; } catch { return null; }
   }
 
-  const api = { known, ORDERS, ORDER, got, run, RANKS, NAME, rank, faces, tidy, clean, add, merge, pack, unpack };
+  const api = { paid, purse, price, build, unbuild, known, ORDERS, ORDER, got, run, RANKS, NAME, rank, faces, tidy, clean, add, merge, pack, unpack };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RassolProfile = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

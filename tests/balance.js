@@ -177,8 +177,10 @@ function turn(g, policy) {
   return tryRaise(g, only ? 'smart' : policy) || tryPlace(g, false, only);
 }
 
+// HOME_LV=2 в окружении: весь ремонт погреба куплен до второй ступени
+const HOME = Object.fromEntries(Object.keys(CFG.home).map(k => [k, +(typeof process === 'object' && process.env.HOME_LV) || 0]));
 function play(policy, level, seed, kit, day, deck) {
-  const g = S.create(day ? S.daily(day) : { seed, level, kit, deck }); level = g.level;
+  const g = S.create(day ? S.daily(day) : { seed, level, kit, deck, home: HOME }); level = g.level;
   let budget = 0, acts = 0;
   while (g.status === 'play' && g.t < (CFG.levels[level].endless ? 3000 : 500)) {
     S.step(g); g.events.length = 0;
